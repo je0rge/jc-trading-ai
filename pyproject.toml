@@ -7,6 +7,9 @@ name = "jc-trading-ai"
 version = "0.1.0"
 description = "LangGraph intraday crypto signal agent with Telegram alerts"
 readme = "README.md"
+authors = [
+    { name = "Jeorge Concepcion", email = "jeorge.concepcion@gmail.com" }
+    ]
 requires-python = ">=3.10"
 dependencies = [
     "langgraph>=0.2.0",
