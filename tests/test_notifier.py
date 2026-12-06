@@ -171,3 +171,26 @@ def test_build_tradingview_url_falls_back_to_usd_or_coinbase_for_non_kraken_usdt
     assert btc_url.endswith("/chart/?symbol=KRAKEN:BTCUSDT&interval=15")
     assert slp_url.endswith("/chart/?symbol=KRAKEN:SLPUSD&interval=15")
     assert unlisted_url.endswith("/chart/?symbol=COINBASE:UNKNOWNUSDT&interval=15")
+
+def test_format_alert_message_includes_coinsph_execution_status():
+    sig = IntradaySignal(
+        asset="SOL/USDT",
+        action="BUY",
+        confidence="HIGH",
+        entry_price=200.0,
+        stop_loss=197.0,
+        take_profit=205.0,
+        reasoning="15m bullish EMA crossover above 1h EMA 21.",
+    )
+
+    dry_msg = notifier.format_alert_message(
+        sig,
+        execution_result={"mode": "DRY_RUN", "asset": "SOL/USDT", "qty": 0.125, "usdt": 25.0},
+    )
+    assert "<b>Coins.ph Auto-Trade (DRY-RUN):</b> Simulated BUY <code>0.125</code> (<code>$25.0</code>)" in dry_msg
+
+    live_msg = notifier.format_alert_message(
+        sig,
+        execution_result={"mode": "LIVE", "asset": "SOL/USDT", "qty": 0.125, "entry_price": 200.2},
+    )
+    assert "<b>Coins.ph Auto-Trade (LIVE):</b> Filled BUY <code>0.125</code> @ <code>200.2</code>" in live_msg

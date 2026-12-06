@@ -77,7 +77,33 @@ def _calculate_position_size_line(signal: IntradaySignal) -> str:
         f"<code>{coin_qty:.4f} {base_coin}</code> (<code>${notional_usdt:,.2f}</code>)\n"
     )
 
-def format_alert_message(signal: IntradaySignal) -> str:
+def _format_execution_status_line(execution_result: dict | None) -> str:
+    if not execution_result:
+        return ""
+
+    mode = execution_result.get("mode", "")
+    if mode == "DRY_RUN":
+        return (
+            f"• <b>Coins.ph Auto-Trade (DRY-RUN):</b> Simulated BUY "
+            f"<code>{execution_result.get('qty')}</code> (<code>${execution_result.get('usdt')}</code>)\n"
+        )
+    if mode == "LIVE":
+        return (
+            f"• <b>Coins.ph Auto-Trade (LIVE):</b> Filled BUY "
+            f"<code>{execution_result.get('qty')}</code> @ <code>{execution_result.get('entry_price')}</code>\n"
+        )
+    if mode == "DRY_RUN_EXIT":
+        return "• <b>Coins.ph Auto-Exit (DRY-RUN):</b> Simulated market exit\n"
+    if mode == "LIVE_EXIT":
+        pnl = execution_result.get("pnl_pct", 0.0)
+        sign = "+" if float(pnl) >= 0 else ""
+        return (
+            f"• <b>Coins.ph Auto-Exit (LIVE):</b> Sold @ <code>{execution_result.get('exit_price')}</code> "
+            f"(<code>{sign}{pnl}%</code>)\n"
+        )
+    return ""
+
+def format_alert_message(signal: IntradaySignal, execution_result: dict | None = None) -> str:
     emoji = "🟢" if signal.action == "BUY" else "🔴"
     risk = abs(signal.entry_price - signal.stop_loss)
     reward = abs(signal.take_profit - signal.entry_price)
@@ -95,9 +121,11 @@ def format_alert_message(signal: IntradaySignal) -> str:
         take_profit=signal.take_profit,
         rr_ratio=rr_ratio,
         position_size=_calculate_position_size_line(signal),
+        execution_status=_format_execution_status_line(execution_result),
         reasoning=html.escape(signal.reasoning),
         chart_url=build_tradingview_url(signal.asset),
     )
+
 
 def is_on_cooldown(asset: str) -> bool:
     if _upstash_enabled():
@@ -128,12 +156,16 @@ def _record_cooldown(asset: str) -> None:
         except Exception as exc:
             print(f"[Upstash Warning] SET failed for {asset}: {exc}")
 
-def send_telegram_alert(signal: IntradaySignal, bypass_cooldown: bool = False) -> bool:
+def send_telegram_alert(
+    signal: IntradaySignal,
+    bypass_cooldown: bool = False,
+    execution_result: dict | None = None,
+) -> bool:
     if not bypass_cooldown and is_on_cooldown(signal.asset):
         print(f"Skipping {signal.asset} (cooldown active).")
         return False
 
-    msg = format_alert_message(signal)
+    msg = format_alert_message(signal, execution_result=execution_result)
     url = "https://" + "api.telegram.org" + "/bot" + settings.telegram_bot_token + "/sendMessage"
     resp = requests.post(
         url,

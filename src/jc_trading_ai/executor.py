@@ -1,0 +1,187 @@
+import time
+import ccxt
+from jc_trading_ai.config import settings
+from jc_trading_ai.portfolio import _append_closed_trade, load_positions, save_positions
+from jc_trading_ai.schemas import IntradaySignal
+
+def _get_coinsph_client() -> ccxt.Exchange:
+    if not settings.coinsph_api_key or not settings.coinsph_api_secret:
+        raise RuntimeError("COINSPH_API_KEY and COINSPH_API_SECRET must be set.")
+    return ccxt.coinsph(
+        {
+            "apiKey": settings.coinsph_api_key,
+            "secret": settings.coinsph_api_secret,
+            "enableRateLimit": True,
+        }
+    )
+
+def calculate_order_usdt(signal: IntradaySignal, free_usdt: float) -> float:
+    """Computes safe USDT order size bounded by 1R risk, MAX_TRADE_USDT, and available balance."""
+    target_usdt = settings.max_trade_usdt
+    if settings.account_balance and settings.account_balance > 0:
+        stop_dist = abs(signal.entry_price - signal.stop_loss)
+        if stop_dist > 0 and signal.entry_price > 0:
+            risk_usdt = settings.account_balance * (settings.risk_per_trade_pct / 100.0)
+            r_notional = (risk_usdt / stop_dist) * signal.entry_price
+            target_usdt = min(target_usdt, r_notional)
+
+    return round(min(target_usdt, free_usdt * 0.98), 2)
+
+def execute_spot_exit(signal: IntradaySignal) -> dict | None:
+    """Cancels resting TP limit order and market-sells remaining coins on HOLDING EXIT."""
+    positions = load_positions()
+    pos = positions.get(signal.asset)
+    if not pos or not pos.get("auto_executed"):
+        return None
+
+    entry = float(pos["entry_price"])
+    if settings.auto_trade_dry_run:
+        positions.pop(signal.asset, None)
+        save_positions(positions)
+        return {"mode": "DRY_RUN_EXIT", "asset": signal.asset}
+
+    exchange = _get_coinsph_client()
+    tp_order_id = pos.get("tp_order_id")
+    if tp_order_id:
+        try:
+            exchange.cancel_order(tp_order_id, signal.asset)
+        except Exception as exc:
+            print(f"[Executor Warning] Cancel TP order failed for {signal.asset}: {exc}")
+
+    base_coin = signal.asset.split("/")[0]
+    balance = exchange.fetch_balance()
+    free_coins = float(balance.get(base_coin, {}).get("free", 0.0))
+
+    exit_price = signal.entry_price
+    if free_coins > 0:
+        sell_qty = float(exchange.amount_to_precision(signal.asset, free_coins))
+        if sell_qty > 0:
+            sell_order = exchange.create_market_sell_order(signal.asset, sell_qty)
+            exit_price = float(sell_order.get("average") or sell_order.get("price") or exit_price)
+
+    pnl_pct = round(((exit_price - entry) / entry) * 100.0, 2) if entry > 0 else 0.0
+    _append_closed_trade(
+        {
+            "asset": signal.asset,
+            "entry_price": entry,
+            "exit_price": exit_price,
+            "pnl_pct": pnl_pct,
+            "closed_at": time.time(),
+        }
+    )
+    positions.pop(signal.asset, None)
+    save_positions(positions)
+    return {"mode": "LIVE_EXIT", "asset": signal.asset, "exit_price": exit_price, "pnl_pct": pnl_pct}
+
+def execute_spot_signal(signal: IntradaySignal) -> dict | None:
+    """Auto-executes HIGH-confidence BUY signals on Coins.ph Spot with strict safety caps."""
+    if not settings.auto_trade_enabled:
+        return None
+    if signal.action == "SELL" and signal.reasoning.startswith("HOLDING EXIT"):
+        return execute_spot_exit(signal)
+    if signal.action != "BUY" or signal.confidence != "HIGH":
+        return None
+    if signal.reasoning.startswith("HOLDING "):
+        return None
+
+    positions = load_positions()
+    if signal.asset in positions:
+        print(f"[Executor] Skipping {signal.asset}: already in open positions.")
+        return None
+    if len(positions) >= settings.max_open_positions:
+        print(f"[Executor] Skipping {signal.asset}: max_open_positions ({settings.max_open_positions}) reached.")
+        return None
+
+    if settings.auto_trade_dry_run:
+        order_usdt = round(settings.max_trade_usdt, 2)
+        qty = round(order_usdt / signal.entry_price, 6)
+        print(f"[Executor DRY-RUN] Would BUY {qty} {signal.asset} (~${order_usdt}) | SL={signal.stop_loss} TP={signal.take_profit}")
+        return {"mode": "DRY_RUN", "asset": signal.asset, "qty": qty, "usdt": order_usdt}
+
+    exchange = _get_coinsph_client()
+    markets = exchange.load_markets()
+    if signal.asset not in markets:
+        print(f"[Executor] {signal.asset} not available on Coins.ph Spot.")
+        return None
+
+    balance = exchange.fetch_balance()
+    free_usdt = float(balance.get("USDT", {}).get("free", 0.0))
+    order_usdt = calculate_order_usdt(signal, free_usdt)
+    if order_usdt < 5.0:
+        print(f"[Executor] Insufficient free USDT (${free_usdt:.2f}) to place order.")
+        return None
+
+    qty = float(exchange.amount_to_precision(signal.asset, order_usdt / signal.entry_price))
+    buy_order = exchange.create_market_buy_order(signal.asset, qty)
+    filled_price = float(buy_order.get("average") or buy_order.get("price") or signal.entry_price)
+    filled_qty = float(buy_order.get("filled") or qty)
+
+    # Place resting Take-Profit Limit Sell order on Coins.ph
+    tp_price = float(exchange.price_to_precision(signal.asset, signal.take_profit))
+    tp_order_id = None
+    try:
+        tp_order = exchange.create_limit_sell_order(signal.asset, filled_qty, tp_price)
+        tp_order_id = tp_order.get("id")
+    except Exception as exc:
+        print(f"[Executor Warning] Buy filled, but resting TP limit order failed: {exc}")
+
+    # Record into portfolio tracker so 15m scanner monitors Stop-Loss & 1h trend breakdown
+    positions[signal.asset] = {
+        "entry_price": filled_price,
+        "qty": filled_qty,
+        "stop_loss": signal.stop_loss,
+        "take_profit": tp_price,
+        "tp_order_id": tp_order_id,
+        "opened_at": time.time(),
+        "auto_executed": True,
+    }
+    save_positions(positions)
+    print(f"[Executor LIVE] Bought {filled_qty} {signal.asset} @ {filled_price} | TP limit @ {tp_price}")
+    return {"mode": "LIVE", "asset": signal.asset, "qty": filled_qty, "entry_price": filled_price}
+
+def check_coinsph_connection() -> dict:
+    """Verifies Coins.ph API credentials, IP whitelist access, free USDT balance, and watchlist pair availability."""
+    print("Checking Coins.ph Spot API connection...")
+    print(
+        f"Config: AUTO_TRADE_ENABLED={settings.auto_trade_enabled} | "
+        f"AUTO_TRADE_DRY_RUN={settings.auto_trade_dry_run} | "
+        f"MAX_TRADE_USDT=${settings.max_trade_usdt}"
+    )
+
+    try:
+        exchange = _get_coinsph_client()
+        markets = exchange.load_markets()
+        balance = exchange.fetch_balance()
+    except Exception as exc:
+        print(f"[Coins.ph Connection FAILED] {exc}")
+        print(
+            "Tip: Verify COINSPH_API_KEY and COINSPH_API_SECRET, and ensure your current public IP "
+            "is whitelisted in Coins.ph API Management."
+        )
+        raise
+
+    free_balances = balance.get("free", {}) or {}
+    free_usdt = float(free_balances.get("USDT", 0.0) or 0.0)
+    non_zero = {
+        coin: round(float(amt), 6)
+        for coin, amt in free_balances.items()
+        if amt is not None and float(amt) > 0
+    }
+
+    supported = [sym for sym in settings.crypto_symbols if sym in markets]
+    unsupported = [sym for sym in settings.crypto_symbols if sym not in markets]
+
+    print("[Coins.ph Connection OK]")
+    print(f"• Free USDT Balance: ${free_usdt:,.2f}")
+    print(f"• Non-Zero Free Balances: {non_zero if non_zero else 'None'}")
+    print(f"• Watchlist Pairs Supported on Coins.ph: {supported}")
+    if unsupported:
+        print(f"• Watchlist Pairs NOT on Coins.ph Spot: {unsupported}")
+
+    return {
+        "ok": True,
+        "free_usdt": free_usdt,
+        "balances": non_zero,
+        "supported_pairs": supported,
+        "unsupported_pairs": unsupported,
+    }

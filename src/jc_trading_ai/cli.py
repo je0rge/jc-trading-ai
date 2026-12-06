@@ -9,6 +9,7 @@ from jc_trading_ai.graph import build_graph
 from jc_trading_ai.notifier import send_telegram_alert
 from jc_trading_ai.schemas import IntradaySignal
 from jc_trading_ai.weekly import send_weekly_report
+from jc_trading_ai.executor import check_coinsph_connection
 
 def _run_live(once: bool) -> None:
     app = build_graph()
@@ -129,6 +130,10 @@ def _run_test_alert(asset: str, action: str) -> None:
     print(f"Test {action} alert for {asset} delivered to Telegram!")
 
 def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] == "check-coinsph":
+        check_coinsph_connection()
+        return
+
     if len(sys.argv) > 1 and sys.argv[1] == "weekly-report":
         send_weekly_report()
         return

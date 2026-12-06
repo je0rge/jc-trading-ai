@@ -9,12 +9,21 @@ DEFAULT_ALERT_TEMPLATE = (
     "• <b>Take Profit:</b> <code>{take_profit}</code>\n"
     "• <b>R:R Ratio:</b> <code>1:{rr_ratio}</code>\n"
     "{position_size}"
+    "{execution_status}"
     "• <b>Setup:</b> {reasoning}\n"
-    "📈 <a href=\"{chart_url}\">Open 15m TradingView Chart</a>"
+    '📈 <a href="{chart_url}">Open 15m TradingView Chart</a>'
 )
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    coinsph_api_key: Optional[str] = None
+    coinsph_api_secret: Optional[str] = None
+    auto_trade_enabled: bool = False
+    auto_trade_dry_run: bool = True
+    max_trade_usdt: float = 25.0
+    max_open_positions: int = 3
 
     gemini_api_key: str
     gemini_model: str = "gemini-2.5-flash"
@@ -35,7 +44,7 @@ class Settings(BaseSettings):
     tradingview_crypto_exchange: str = "KRAKEN"
     alert_template: str = DEFAULT_ALERT_TEMPLATE
 
-    @field_validator("account_balance", "upstash_redis_rest_url", "upstash_redis_rest_token", mode="before")
+    @field_validator("account_balance", "upstash_redis_rest_url", "upstash_redis_rest_token", "coinsph_api_key", "coinsph_api_secret", mode="before")
     @classmethod
     def _empty_str_to_none(cls, v):
         if v == "":

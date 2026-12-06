@@ -3,9 +3,10 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END, StateGraph
 from jc_trading_ai.config import settings
 from jc_trading_ai.fetchers import fetch_crypto_setup, get_crypto_scan_universe
-from jc_trading_ai.notifier import send_telegram_alert
+from jc_trading_ai.notifier import is_on_cooldown, send_telegram_alert
 from jc_trading_ai.portfolio import evaluate_open_positions, sync_telegram_commands, record_heartbeat
 from jc_trading_ai.schemas import AgentState, IntradaySignal
+from jc_trading_ai.executor import execute_spot_signal
 
 def _deterministic_fallback_signal(item: dict) -> IntradaySignal:
     """Computes a rule-based signal if Gemini hits a rate limit or API error."""
@@ -115,9 +116,13 @@ def notify_node(state: AgentState) -> AgentState:
 
     for sig in state["signals"]:
         try:
-            send_telegram_alert(sig)
+            if is_on_cooldown(sig.asset):
+                print(f"Skipping {sig.asset} (cooldown active).")
+                continue
+            exec_result = execute_spot_signal(sig)
+            send_telegram_alert(sig, bypass_cooldown=False, execution_result=exec_result)
         except Exception as exc:
-            print(f"[Telegram Error] {sig.asset}: {exc}")
+            print(f"[Notify/Execute Error] {sig.asset}: {exc}")
 
     return state
 

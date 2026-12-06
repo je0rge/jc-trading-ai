@@ -25,6 +25,7 @@ Every 15 minutes, it syncs your open positions from Telegram, monitors your hold
 * **Built-In Historical Backtester:** Simulates win rate, profit factor, taker fee/slippage drag, max drawdown, and multi-threshold volume sweeps (`--sweep-vol`) with zero LLM calls.
 * **Daily Crypto Digest:** Sends a daily recap at **8:00 AM PHT (`00:00 UTC`)** featuring your open holdings & unrealized PnL %, pinned watchlist, and the top 5 24h volume movers.
 * **Automatic Position-Size Calculator:** Computes the exact coin quantity and USDT order size (`1R` risk model, capped at 100% of spot balance) inside every Telegram alert when `ACCOUNT_BALANCE` is set.
+* **Coins.ph Spot Auto-Execution (Opt-In):** Optionally executes `HIGH`-confidence `BUY` signals on Coins.ph Spot via CCXT, places resting Take-Profit limit sell orders, and cancels/market-sells automatically on Stop-Loss exits (includes Dry-Run mode and strict USDT caps).
 
 ---
 
@@ -159,29 +160,42 @@ Checks scanner heartbeat freshness, verifies live Kraken/Bybit API connectivity,
 jc-trading-ai weekly-report
 ```
 
+### 6. Coins.ph Spot API Connection Check (`check-coinsph`)
+Verifies your `COINSPH_API_KEY` and `COINSPH_API_SECRET`, tests IP whitelist access against Coins.ph Spot, displays your free USDT and non-zero crypto balances, and checks which pairs in your `CRYPTO_WATCHLIST` are supported on Coins.ph.
+
+```bash
+jc-trading-ai check-coinsph
+```
+
 ---
 
 ## Environment Variables
 
 Configure these in `.env` (for local/Docker runs) or **GitHub Repository Secrets** (for GitHub Actions):
 
-| Variable | Required | Default                      | Description |
-| :--- | :--- |:-----------------------------| :--- |
-| `GEMINI_API_KEY` | **Yes** | —                            | Free Google AI Studio API key (`AIza...`) used by the LangGraph setup evaluator and daily digest. |
-| `TELEGRAM_BOT_TOKEN` | **Yes** | —                            | HTTP API token from `@BotFather`. |
-| `TELEGRAM_CHAT_ID` | **Yes** | —                            | Authorized Telegram user or group chat ID for alerts and `/buy` `/sell` commands. |
-| `GEMINI_MODEL` | No | `gemini-2.5-flash`           | Gemini model used for structured signal validation and digest summaries. |
-| `CRYPTO_WATCHLIST` | No | `BTC/USDT,ETH/USDT,SOL/USDT` | Pinned crypto pairs always included in every scan and daily digest. |
-| `TOP_CRYPTO_VOLUME_LIMIT` | No | `15`                         | Number of top-volume `/USDT` pairs dynamically added to every scan (set `0` to scan pinned pairs only). |
-| `ALERT_COOLDOWN_MINUTES` | No | `60`                         | Minimum minutes between alerts for the same pair. |
-| `MIN_VOLUME_RATIO` | No | `1.2`                        | Minimum `Volume / 20-bar Volume SMA` multiplier required to trigger a setup. |
-| `UPSTASH_REDIS_REST_URL` | No | `None`                       | Upstash Redis REST URL for persistent cooldowns and `/buy` `/sell` holdings across stateless runs. |
-| `UPSTASH_REDIS_REST_TOKEN` | No | `None`                       | Upstash Redis REST bearer token. |
-| `TRADINGVIEW_CRYPTO_EXCHANGE` | No | `KRAKEN`                     | Exchange prefix used when generating TradingView crypto chart URLs. |
-| `ALERT_TEMPLATE` | No | Built-in Markdown template   | Custom Telegram message template. Supports `{emoji}`, `{action}`, `{asset}`, `{confidence}`, `{entry_price}`, `{stop_loss}`, `{take_profit}`, `{rr_ratio}`, `{reasoning}`, and `{chart_url}`. |
-| `ACCOUNT_BALANCE` | No | `None`                         | Optional total trading balance in USDT (e.g., 1000). When set, adds a calculated position-size line to every trade alert. |
-| `RISK_PER_TRADE_PCT` | No | `1.0` | Percentage of ACCOUNT_BALANCE risked per trade (1R) when calculating position size. |
-| `ALERT_TEMPLATE` | No | Built-in Markdown template | Custom Telegram message template. Supports `{emoji}`, `{action}`, `{asset}`, `{confidence}`, `{entry_price}`, `{stop_loss}`, `{take_profit}`, `{rr_ratio}`, `{position_size}`, `{reasoning}`, and `{chart_url}`. |
+| Variable | Required | Default                      | Description                                                                                                                                                                                                      |
+| :--- | :--- |:-----------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GEMINI_API_KEY` | **Yes** | —                            | Free Google AI Studio API key (`AIza...`) used by the LangGraph setup evaluator and daily digest.                                                                                                                |
+| `TELEGRAM_BOT_TOKEN` | **Yes** | —                            | HTTP API token from `@BotFather`.                                                                                                                                                                                |
+| `TELEGRAM_CHAT_ID` | **Yes** | —                            | Authorized Telegram user or group chat ID for alerts and `/buy` `/sell` commands.                                                                                                                                |
+| `GEMINI_MODEL` | No | `gemini-2.5-flash`           | Gemini model used for structured signal validation and digest summaries.                                                                                                                                         |
+| `CRYPTO_WATCHLIST` | No | `BTC/USDT,ETH/USDT,SOL/USDT` | Pinned crypto pairs always included in every scan and daily digest.                                                                                                                                              |
+| `TOP_CRYPTO_VOLUME_LIMIT` | No | `15`                         | Number of top-volume `/USDT` pairs dynamically added to every scan (set `0` to scan pinned pairs only).                                                                                                          |
+| `ALERT_COOLDOWN_MINUTES` | No | `60`                         | Minimum minutes between alerts for the same pair.                                                                                                                                                                |
+| `MIN_VOLUME_RATIO` | No | `1.2`                        | Minimum `Volume / 20-bar Volume SMA` multiplier required to trigger a setup.                                                                                                                                     |
+| `UPSTASH_REDIS_REST_URL` | No | `None`                       | Upstash Redis REST URL for persistent cooldowns and `/buy` `/sell` holdings across stateless runs.                                                                                                               |
+| `UPSTASH_REDIS_REST_TOKEN` | No | `None`                       | Upstash Redis REST bearer token.                                                                                                                                                                                 |
+| `TRADINGVIEW_CRYPTO_EXCHANGE` | No | `KRAKEN`                     | Exchange prefix used when generating TradingView crypto chart URLs.                                                                                                                                              |
+| `ALERT_TEMPLATE` | No | Built-in Markdown template   | Custom Telegram message template. Supports `{emoji}`, `{action}`, `{asset}`, `{confidence}`, `{entry_price}`, `{stop_loss}`, `{take_profit}`, `{rr_ratio}`, `{reasoning}`, and `{chart_url}`.                    |
+| `ACCOUNT_BALANCE` | No | `None`                       | Optional total trading balance in USDT (e.g., 1000). When set, adds a calculated position-size line to every trade alert.                                                                                        |
+| `RISK_PER_TRADE_PCT` | No | `1.0`                        | Percentage of ACCOUNT_BALANCE risked per trade (1R) when calculating position size.                                                                                                                              |
+| `ALERT_TEMPLATE` | No | Built-in Markdown template   | Custom Telegram message template. Supports `{emoji}`, `{action}`, `{asset}`, `{confidence}`, `{entry_price}`, `{stop_loss}`, `{take_profit}`, `{rr_ratio}`, `{position_size}`, `{reasoning}`, and `{chart_url}`. |
+| `COINSPH_API_KEY` | No | `None`                       | Coins.ph Spot API key (enable Spot Trade only; keep Withdrawals disabled).                                                                                                                                       |
+| `COINSPH_API_SECRET` | No | `None`                       | Coins.ph Spot API secret key.                                                                                                                                                                                    |
+| `AUTO_TRADE_ENABLED` | No | `false`                      | Master switch for Coins.ph Spot auto-execution (`true` / `false`).                                                                                                                                      |
+| `AUTO_TRADE_DRY_RUN` | No | `true`                       | Simulates orders in logs without spending real USDT when `true`.                                                                                                                                       |
+| `MAX_TRADE_USDT` | No | `25.0`                       | Maximum USDT order size per automated trade.                                                                                                                                     |
+| `MAX_OPEN_POSITIONS` | No | `3`                          | Maximum simultaneous open positions allowed before blocking new auto-buys.                                                                                                                                       |
 
 ---
 
@@ -219,6 +233,11 @@ cp .env.example .env
 docker compose up -d --build
 docker compose logs -f
 ```
+
+### Coins.ph Spot Auto-Execution Requirements (Important)
+* **Static IP Whitelisting:** Coins.ph requires whitelisting 1–5 static IP addresses when creating a Spot Trade API key. Because GitHub Actions runners use dynamic IPs that change every run, **live auto-execution (`AUTO_TRADE_DRY_RUN=false`) must be hosted on a static-IP VPS or home machine** (using Option B: Docker) with that IP whitelisted in Coins.ph API Management.
+* **Safe Rollout:** Always test with `AUTO_TRADE_ENABLED=false` and `AUTO_TRADE_DRY_RUN=true` first to verify order sizing and logs before enabling live orders.
+* **Safe Rollout:** Run `jc-trading-ai check-coinsph` first to confirm authentication and IP whitelist access, then test with `AUTO_TRADE_ENABLED=false` and `AUTO_TRADE_DRY_RUN=true` before enabling live orders (`AUTO_TRADE_DRY_RUN=false`).
 
 ---
 
