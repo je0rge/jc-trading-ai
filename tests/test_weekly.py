@@ -19,7 +19,7 @@ def test_send_weekly_report_summarizes_closed_trades_and_health(mocker):
 
     msg = weekly.send_weekly_report(days=7)
 
-    assert "WEEKLY STRATEGY & HEALTH REPORT" in msg
+    assert "WEEKLY STRATEGY &amp; HEALTH REPORT" in msg
     assert "Active (last scan 5m ago)" in msg
     assert "Kraken/Bybit feed healthy" in msg
     assert "<code>2</code> (<code>1W</code> / <code>1L</code>)" in msg

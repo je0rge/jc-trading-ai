@@ -54,7 +54,7 @@ def test_send_daily_digest_includes_holdings_pinned_and_movers(mocker):
 
     assert "DAILY CRYPTO DIGEST" in msg
     assert "Open Holdings:" in msg
-    assert "+10.0% vs `150.0`" in msg
+    assert "+10.0% vs <code>150.0</code>" in msg
     assert "Pinned Watchlist:" in msg
     assert "Top-Volume Movers (24h):" in msg
     assert "XRP/USDT" in msg
