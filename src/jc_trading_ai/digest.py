@@ -1,0 +1,175 @@
+import pandas as pd
+import requests
+from langchain_google_genai import ChatGoogleGenerativeAI
+from jc_trading_ai.config import settings
+from jc_trading_ai.fetchers import _fetch_ohlcv_with_fallback, get_crypto_scan_universe
+from jc_trading_ai.indicators import compute_indicators
+from jc_trading_ai.portfolio import sync_telegram_commands
+
+def _get_crypto_snapshot(symbol: str, is_pinned: bool) -> dict:
+    ohlcv_1h = _fetch_ohlcv_with_fallback(symbol, timeframe="1h", limit=50)
+    ohlcv_15m = _fetch_ohlcv_with_fallback(symbol, timeframe="15m", limit=30)
+
+    cols = ["ts", "Open", "High", "Low", "Close", "Volume"]
+    df_1h = pd.DataFrame(ohlcv_1h, columns=cols)
+    df_15m = pd.DataFrame(ohlcv_15m, columns=cols)
+
+    h1 = compute_indicators(df_1h, min_volume_ratio=0.0)
+    m15 = compute_indicators(df_15m, min_volume_ratio=0.0)
+
+    price_now = float(df_1h["Close"].iloc[-1])
+    price_24h_ago = float(df_1h["Close"].iloc[-25]) if len(df_1h) >= 25 else float(df_1h["Close"].iloc[0])
+    change_24h = ((price_now - price_24h_ago) / price_24h_ago) * 100.0
+    trend = "BULLISH" if price_now > h1["ema_21"] else "BEARISH"
+
+    return {
+        "asset": symbol,
+        "pinned": is_pinned,
+        "price": round(price_now, 4),
+        "change_24h_pct": round(change_24h, 2),
+        "h1_trend": trend,
+        "h1_rsi": h1["rsi_14"],
+        "m15_vol_ratio": m15["volume_ratio"],
+    }
+
+def collect_market_snapshots() -> list[dict]:
+    pinned_set = {s.strip().upper() for s in settings.crypto_symbols}
+    universe = get_crypto_scan_universe()
+    snapshots: list[dict] = []
+
+    for sym in universe:
+        try:
+            snapshots.append(_get_crypto_snapshot(sym, is_pinned=(sym in pinned_set)))
+        except Exception as exc:
+            print(f"[Digest Crypto Error] {sym}: {exc}")
+
+    return snapshots
+
+def collect_holdings_snapshots(positions: dict[str, dict], market_lookup: dict[str, dict]) -> list[dict]:
+    """Calculates live price and unrealized PnL % for every open holding."""
+    holdings_data: list[dict] = []
+    for sym, pos in positions.items():
+        entry = float(pos["entry_price"])
+        sl = float(pos["stop_loss"])
+        tp = float(pos["take_profit"])
+
+        curr_price = None
+        if sym in market_lookup:
+            curr_price = float(market_lookup[sym]["price"])
+        else:
+            try:
+                ohlcv = _fetch_ohlcv_with_fallback(sym, timeframe="15m", limit=5)
+                curr_price = float(ohlcv[-1][4])
+            except Exception as exc:
+                print(f"[Digest Holding Price Error] {sym}: {exc}")
+
+        if curr_price is not None and entry > 0:
+            pnl_pct = round(((curr_price - entry) / entry) * 100.0, 2)
+        else:
+            pnl_pct = None
+
+        holdings_data.append(
+            {
+                "asset": sym,
+                "entry_price": entry,
+                "current_price": curr_price,
+                "unrealized_pnl_pct": pnl_pct,
+                "stop_loss": sl,
+                "take_profit": tp,
+            }
+        )
+    return holdings_data
+
+def _format_snapshot_line(s: dict) -> str:
+    arrow = "🟢" if s["change_24h_pct"] >= 0 else "🔴"
+    sign = "+" if s["change_24h_pct"] >= 0 else ""
+    return (
+        f"{arrow} *{s['asset']}*: `{s['price']}` ({sign}{s['change_24h_pct']}%) | "
+        f"1h: *{s['h1_trend']}* | RSI: `{s['h1_rsi']}` | Vol: `{s['m15_vol_ratio']}x`"
+    )
+
+def _format_holding_line(h: dict) -> str:
+    if h["current_price"] is None or h["unrealized_pnl_pct"] is None:
+        return f"⚪ *{h['asset']}*: Entry `{h['entry_price']}` (Price unavailable) | SL `{h['stop_loss']}` / TP `{h['take_profit']}`"
+
+    pnl = h["unrealized_pnl_pct"]
+    arrow = "🟢" if pnl >= 0 else "🔴"
+    sign = "+" if pnl >= 0 else ""
+    return (
+        f"{arrow} *{h['asset']}*: `{h['current_price']}` ({sign}{pnl}% vs `{h['entry_price']}`) | "
+        f"SL `{h['stop_loss']}` / TP `{h['take_profit']}`"
+    )
+
+def generate_digest_message(snapshots: list[dict], holdings: list[dict] | None = None) -> str:
+    holdings = holdings or []
+    if not snapshots and not holdings:
+        return "📊 *Daily Crypto Digest*\nNo market data could be retrieved today."
+
+    pinned = [s for s in snapshots if s.get("pinned")]
+    dynamic = [s for s in snapshots if not s.get("pinned")]
+    top_movers = sorted(dynamic, key=lambda x: abs(x["change_24h_pct"]), reverse=True)[:5]
+
+    lines = ["📊 *DAILY CRYPTO DIGEST*"]
+
+    if holdings:
+        lines.append("\n💼 *Open Holdings:*")
+        for h in holdings:
+            lines.append(_format_holding_line(h))
+
+    if pinned:
+        lines.append("\n📌 *Pinned Watchlist:*")
+        for s in pinned:
+            lines.append(_format_snapshot_line(s))
+
+    if top_movers:
+        lines.append("\n🔥 *Top-Volume Movers (24h):*")
+        for s in top_movers:
+            lines.append(_format_snapshot_line(s))
+
+    ai_context = {
+        "open_holdings": holdings,
+        "pinned_watchlist": pinned,
+        "top_volume_movers": top_movers,
+    }
+    try:
+        llm = ChatGoogleGenerativeAI(
+            model=settings.gemini_model,
+            google_api_key=settings.gemini_api_key,
+            temperature=0.2,
+        )
+        prompt = (
+            "Summarize this morning crypto digest in 2-3 short, actionable bullet points "
+            "(prioritize risk/profit status on any open_holdings first, then strongest 1h trend leaders and top-volume movers). "
+            "Keep it under 75 words and use plain text bullets:\n"
+            f"{ai_context}"
+        )
+        summary = llm.invoke(prompt).content.strip()
+        lines.append("\n🧠 *AI Takeaways:*")
+        lines.append(summary)
+    except Exception as exc:
+        print(f"[Digest Gemini Warning] Falling back to raw metrics: {exc}")
+        lines.append("\n⚠️ _AI summary temporarily unavailable (rate limit). Raw metrics shown above._")
+
+    return "\n".join(lines)
+
+def send_daily_digest() -> str:
+    positions = sync_telegram_commands()
+    snapshots = collect_market_snapshots()
+    market_lookup = {s["asset"]: s for s in snapshots}
+    holdings = collect_holdings_snapshots(positions, market_lookup)
+
+    message = generate_digest_message(snapshots, holdings=holdings)
+
+    url = "https://" + "api.telegram.org" + "/bot" + settings.telegram_bot_token + "/sendMessage"
+    resp = requests.post(
+        url,
+        json={
+            "chat_id": settings.telegram_chat_id,
+            "text": message,
+            "parse_mode": "Markdown",
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    print("Sent daily Telegram crypto digest.")
+    return message

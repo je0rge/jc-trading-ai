@@ -1,0 +1,213 @@
+# jc-trading-ai
+
+[![CI](https://github.com/je0rge/jc-trading-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/je0rge/jc-trading-ai/actions/workflows/ci.yml)
+[![Scheduled Intraday Scan](https://github.com/je0rge/jc-trading-ai/actions/workflows/schedule.yml/badge.svg)](https://github.com/je0rge/jc-trading-ai/actions/workflows/schedule.yml)
+[![Daily Market Digest](https://github.com/je0rge/jc-trading-ai/actions/workflows/digest.yml/badge.svg)](https://github.com/je0rge/jc-trading-ai/actions/workflows/digest.yml)
+[![Weekly Strategy Health Check](https://github.com/je0rge/jc-trading-ai/actions/workflows/weekly.yml/badge.svg)](https://github.com/je0rge/jc-trading-ai/actions/workflows/weekly.yml)
+
+An intraday quantitative crypto scanner, portfolio exit monitor, and Telegram alert agent built with **LangGraph**, **Google Gemini (`gemini-2.5-flash`)**, and **CCXT** (Kraken + Bybit fallback).
+
+Every 15 minutes, it syncs your open positions from Telegram, monitors your holdings for stop-loss/take-profit/trend-flip exits, scans your pinned crypto watchlist plus the **top 15 highest-volume `/USDT` pairs**, and sends actionable trade setups with clickable 15-minute TradingView chart links to Telegram.
+
+> 📖 **Reference Guides:** See [TRADING_GUIDE.md](TRADING_GUIDE.md) for indicator formulas & risk math, and [ALERTS_GUIDE.md](ALERTS_GUIDE.md) for examples of every Telegram message.
+
+---
+
+## Features
+
+* **Telegram-Controlled Holdings Tracker:** Log open trades directly from Telegram using `/buy`, `/sell`, and `/positions`, persisted in **Upstash Redis** (with local JSON fallback).
+* **Automated Position Exit Alerts:** Monitors open holdings every 15 minutes and alerts you when price hits stop-loss, reaches take-profit, or when the `1h` trend flips bearish below `EMA 21`.
+* **Dynamic Top-Volume Crypto Screener:** Combines your pinned `CRYPTO_WATCHLIST` with the top 15 liquid `/USDT` pairs by 24-hour volume (automatically excluding stablecoin peg pairs like `USDC/USDT`).
+* **Multi-Timeframe LangGraph Pipeline (`scan -> evaluate -> notify`):** Deterministic Python math filters setups before invoking Gemini, saving free-tier quota and preventing hallucinations.
+* **Automatic Rate-Limit Fallback:** Includes gentle request pacing and falls back seamlessly to deterministic rule-based alerts if Gemini hits a free-tier rate limit (`429`) or API outage.
+* **Geo-Resilient Exchange Feeds:** Pulls 24/7 crypto candles from **Kraken** with automatic **Bybit** fallback so free cloud runners never hit regional geo-blocks.
+* **Volume Confirmation Filter:** Blocks low-liquidity chop by requiring 15m volume $\ge 1.2\times$ the 20-bar volume moving average.
+* **Built-In Historical Backtester:** Simulates win rate, profit factor, taker fee/slippage drag, max drawdown, and multi-threshold volume sweeps (`--sweep-vol`) with zero LLM calls.
+* **Daily Crypto Digest:** Sends a daily recap at **8:00 AM PHT (`00:00 UTC`)** featuring your open holdings & unrealized PnL %, pinned watchlist, and the top 5 24h volume movers.
+* **Automatic Position-Size Calculator:** Computes the exact coin quantity and USDT order size (`1R` risk model, capped at 100% of spot balance) inside every Telegram alert when `ACCOUNT_BALANCE` is set.
+
+---
+
+## Quickstart
+
+### 1. Install Locally
+```bash
+git clone <your-repo-url> jc-trading-ai
+cd jc-trading-ai
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+```
+
+### 2. Configure Environment Variables
+```bash
+cp .env.example .env
+```
+Edit `.env` and fill in your free **Google AI Studio (`GEMINI_API_KEY`)**, **Telegram**, and **Upstash Redis** credentials (see the [Environment Variables](#environment-variables) table below).
+
+### 3. Verify Telegram Delivery
+Send a sample formatted alert with a live TradingView chart link to confirm your bot token and chat ID work:
+```bash
+jc-trading-ai test-alert
+```
+
+---
+
+## Telegram Bot Commands
+
+Message your bot directly in Telegram anytime to manage your open holdings. Commands are processed on the next 15-minute scan cycle (or immediately when running `jc-trading-ai --once`) and are restricted strictly to your configured `TELEGRAM_CHAT_ID`.
+
+| Command | Example | Description |
+| :--- | :--- | :--- |
+| `/buy <PAIR> <ENTRY>` | `/buy SOL/USDT 185.50` | Tracks an open long position and automatically sets `1.5x ATR` stop-loss and `2.5x ATR` take-profit levels. |
+| `/buy <PAIR> <ENTRY> <SL> <TP>` | `/buy BTC/USDT 94500 92000 99500` | Tracks an open long position with your exact custom stop-loss and take-profit prices. |
+| `/positions` | `/positions` | Replies with all currently tracked positions, live prices, unrealized PnL %, and SL/TP levels. |
+| `/sell <PAIR> [EXIT_PRICE]` | `/sell SOL/USDT 190.00` | Closes the position (using your exact `EXIT_PRICE` or live market price if omitted), logs realized PnL % to history, and stops exit monitoring. |
+
+### How Position Exit Alerts Work
+While a pair is tracked in your open holdings:
+* **No Duplicate BUY Spam:** The market scanner skips issuing new `BUY` alerts for pairs you already hold.
+* **Exit & Risk Triggers:** Every 15 minutes, the bot checks your open positions and sends a `SELL` alert (subject to `ALERT_COOLDOWN_MINUTES`) if:
+  1. **Stop-Loss Hit:** Current price drops to or below your `stop_loss`.
+  2. **Take-Profit Reached:** Current price rises to or above your `take_profit`.
+  3. **Trend Breakdown Warning:** Current price closes below the `1h EMA 21` while `15m EMA 9 < EMA 21`.
+
+---
+
+## CLI Command Reference
+
+### 1. Live Intraday Crypto Scanner
+```bash
+# Run a single scan cycle immediately and exit (ideal for cron / GitHub Actions)
+jc-trading-ai --once
+
+# Run continuously as a background scheduler (1 min after every 15m close: :01, :16, :31, :46)
+jc-trading-ai
+```
+
+### 2. Historical 15m Backtester (`backtest`)
+Replays the exact `15m` EMA 9/21 + `1h` EMA 21 trend filter and volume rules over historical crypto candles with ATR-based stops (`1.5x ATR`) and targets (`2.5x ATR`), accounting for round-trip exchange fees and slippage.
+
+```bash
+# Backtest your pinned CRYPTO_WATCHLIST over the last 14 days
+jc-trading-ai backtest
+
+# Backtest specific pairs with custom lookback, risk %, and exchange friction
+jc-trading-ai backtest --assets BTC/USDT,ETH/USDT,SOL/USDT --days 10 --risk 1.5 --fee 0.10 --slippage 0.02
+
+# Test a single custom volume confirmation threshold
+jc-trading-ai backtest --assets BTC/USDT,SOL/USDT --days 14 --min-vol 1.5
+
+# Compare multiple volume thresholds side-by-side in one table (fetches data once per pair)
+jc-trading-ai backtest --assets BTC/USDT,ETH/USDT,SOL/USDT --days 10 --sweep-vol 1.0,1.2,1.5,2.0
+```
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--assets` | `CRYPTO_WATCHLIST` | Comma-separated crypto pairs (`BTC/USDT,ETH/USDT,SOL/USDT`). |
+| `--days` | `14` | Number of past days of 15m and 1h candles to simulate. |
+| `--risk` | `1.0` | Percentage of account equity risked per trade (`1R`). |
+| `--fee` | `0.10` | Exchange taker/maker fee percentage **per side**. |
+| `--slippage` | `0.02` | Estimated execution slippage percentage **per side**. |
+| `--min-vol` | `MIN_VOLUME_RATIO` (`1.2`) | Minimum ratio of entry candle volume to 20-bar volume SMA. |
+| `--sweep-vol` | `None` | Comma-separated list of volume ratios (e.g., `1.0,1.2,1.5,2.0`) to benchmark together. |
+
+### 3. Daily Crypto Digest (`digest`)
+Syncs any pending `/buy` or `/sell` commands, calculates unrealized PnL % on your open holdings, fetches 24-hour price changes and indicators across your pinned watchlist and top 5 volume movers, summarizes takeaways with Gemini, and sends the morning briefing to Telegram.
+
+```bash
+jc-trading-ai digest
+```
+
+### 4. Alert Template Tester (`test-alert`)
+Sends a sample `BUY` or `SELL` alert using your configured `ALERT_TEMPLATE` and TradingView link without triggering or affecting cooldown timers.
+
+```bash
+# Preview default BTC/USDT BUY alert
+jc-trading-ai test-alert
+
+# Preview a specific crypto pair and direction
+jc-trading-ai test-alert --asset SOL/USDT --action SELL
+```
+
+### 5. Weekly Strategy & Health Report (`weekly-report`)
+Checks scanner heartbeat freshness, verifies live Kraken/Bybit API connectivity, and summarizes your last 7 days of closed trades (win rate, average PnL %, and best/worst trade) to Telegram.
+
+```bash
+jc-trading-ai weekly-report
+```
+
+---
+
+## Environment Variables
+
+Configure these in `.env` (for local/Docker runs) or **GitHub Repository Secrets** (for GitHub Actions):
+
+| Variable | Required | Default                      | Description |
+| :--- | :--- |:-----------------------------| :--- |
+| `GEMINI_API_KEY` | **Yes** | —                            | Free Google AI Studio API key (`AIza...`) used by the LangGraph setup evaluator and daily digest. |
+| `TELEGRAM_BOT_TOKEN` | **Yes** | —                            | HTTP API token from `@BotFather`. |
+| `TELEGRAM_CHAT_ID` | **Yes** | —                            | Authorized Telegram user or group chat ID for alerts and `/buy` `/sell` commands. |
+| `GEMINI_MODEL` | No | `gemini-2.5-flash`           | Gemini model used for structured signal validation and digest summaries. |
+| `CRYPTO_WATCHLIST` | No | `BTC/USDT,ETH/USDT,SOL/USDT` | Pinned crypto pairs always included in every scan and daily digest. |
+| `TOP_CRYPTO_VOLUME_LIMIT` | No | `15`                         | Number of top-volume `/USDT` pairs dynamically added to every scan (set `0` to scan pinned pairs only). |
+| `ALERT_COOLDOWN_MINUTES` | No | `60`                         | Minimum minutes between alerts for the same pair. |
+| `MIN_VOLUME_RATIO` | No | `1.2`                        | Minimum `Volume / 20-bar Volume SMA` multiplier required to trigger a setup. |
+| `UPSTASH_REDIS_REST_URL` | No | `None`                       | Upstash Redis REST URL for persistent cooldowns and `/buy` `/sell` holdings across stateless runs. |
+| `UPSTASH_REDIS_REST_TOKEN` | No | `None`                       | Upstash Redis REST bearer token. |
+| `TRADINGVIEW_CRYPTO_EXCHANGE` | No | `KRAKEN`                     | Exchange prefix used when generating TradingView crypto chart URLs. |
+| `ALERT_TEMPLATE` | No | Built-in Markdown template   | Custom Telegram message template. Supports `{emoji}`, `{action}`, `{asset}`, `{confidence}`, `{entry_price}`, `{stop_loss}`, `{take_profit}`, `{rr_ratio}`, `{reasoning}`, and `{chart_url}`. |
+| `ACCOUNT_BALANCE` | No | `None`                         | Optional total trading balance in USDT (e.g., 1000). When set, adds a calculated position-size line to every trade alert. |
+| `RISK_PER_TRADE_PCT` | No | `1.0` | Percentage of ACCOUNT_BALANCE risked per trade (1R) when calculating position size. |
+| `ALERT_TEMPLATE` | No | Built-in Markdown template | Custom Telegram message template. Supports `{emoji}`, `{action}`, `{asset}`, `{confidence}`, `{entry_price}`, `{stop_loss}`, `{take_profit}`, `{rr_ratio}`, `{position_size}`, `{reasoning}`, and `{chart_url}`. |
+
+---
+
+## Deployment
+
+### Option A: Free Serverless Hosting via GitHub Actions (Recommended)
+
+This repository includes automated workflows in `.github/workflows/`:
+* **`schedule.yml`:** Runs `jc-trading-ai --once` every 15 minutes (`1,16,31,46 * * * *`).
+* **`digest.yml`:** Runs `jc-trading-ai digest` daily at `00:00 UTC` (`8:00 AM PHT`).
+* **`weekly.yml`:** Runs `jc-trading-ai weekly-report` every Sunday at `12:00 UTC` (`8:00 PM PHT`).
+* **`keepalive.yml`:** Pushes a monthly empty commit (`0 0 1 * *`) so GitHub never auto-pauses your scheduled workflows after 60 days.
+* **`ci.yml`:** Runs `pytest` across Python 3.11 and 3.12 on every push.
+
+#### One-Time GitHub Setup Checklist
+1. **Add Required Repository Secrets** (**Settings → Secrets and variables → Actions → New repository secret**):
+   * [ ] `GEMINI_API_KEY` — Your free Google AI Studio key (`AIza...`)
+   * [ ] `TELEGRAM_BOT_TOKEN` — Your `@BotFather` HTTP API token
+   * [ ] `TELEGRAM_CHAT_ID` — Your Telegram user or group chat ID
+2. **Add Optional Repository Secrets** *(recommended for persistent cooldowns, `/buy` `/sell` holdings, and position sizing)*:
+   * [ ] `UPSTASH_REDIS_REST_URL` — Upstash Redis REST endpoint
+   * [ ] `UPSTASH_REDIS_REST_TOKEN` — Upstash Redis REST bearer token
+   * [ ] `ACCOUNT_BALANCE` — Total trading balance in USDT (e.g., `1000`)
+   * [ ] `RISK_PER_TRADE_PCT` — Risk percentage per trade (e.g., `1.0`)
+3. **Enable Workflow Write Permissions** *(required for `keepalive.yml`)*:
+   * [ ] Open **Settings → Actions → General → Workflow permissions**
+   * [ ] Select **Read and write permissions** and click **Save**
+4. **Verify Workflows:**
+   * [ ] Open the **Actions** tab and trigger **Scheduled Intraday Scan** once via **Run workflow** to confirm end-to-end execution
+
+### Option B: 24/7 Docker Container on a VPS
+```bash
+cp .env.example .env
+# Fill in your credentials in .env
+docker compose up -d --build
+docker compose logs -f
+```
+
+---
+
+## Running Tests
+
+```bash
+pytest -v
+```
+
+---
+
+## Disclaimer
+
+This software is provided for educational, research, and informational purposes only and does not constitute financial or investment advice. Cryptocurrency trading involves substantial risk; always verify signals, order book liquidity, and risk parameters before placing live trades.

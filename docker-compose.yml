@@ -1,0 +1,16 @@
+services:
+  jc-trading-ai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jc-trading-ai
+    env_file:
+      - .env
+    environment:
+      - TZ=Asia/Manila
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,0 +1,2 @@
+[console_scripts]
+jc-trading-ai = jc_trading_ai.cli:main

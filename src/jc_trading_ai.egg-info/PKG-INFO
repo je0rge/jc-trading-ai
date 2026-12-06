@@ -1,0 +1,43 @@
+Metadata-Version: 2.4
+Name: jc-trading-ai
+Version: 0.1.0
+Summary: LangGraph intraday crypto and stock signal agent with Telegram alerts
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: langgraph>=0.2.0
+Requires-Dist: langchain-openai>=0.2.0
+Requires-Dist: yfinance>=0.2.40
+Requires-Dist: ccxt>=4.3.0
+Requires-Dist: pandas>=2.2.0
+Requires-Dist: pydantic>=2.7.0
+Requires-Dist: pydantic-settings>=2.3.0
+Requires-Dist: requests>=2.31.0
+Requires-Dist: apscheduler>=3.10.4
+Requires-Dist: python-dotenv>=1.0.1
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0.0; extra == "dev"
+Requires-Dist: pytest-mock>=3.14.0; extra == "dev"
+
+# jc-trading-ai
+
+Intraday LangGraph market scanner and Telegram alert agent for crypto and stocks.
+
+## Quickstart
+
+1. Create a virtual environment and install:
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate  # Windows: .venv\Scripts\activate
+   pip install -e .
+   ```
+
+2. Configure credentials:
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Run:
+   ```bash
+   jc-trading-ai --once   # Run a single scan cycle
+   jc-trading-ai          # Run continuously every 15 minutes
+   ```

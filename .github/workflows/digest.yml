@@ -1,0 +1,36 @@
+name: Daily Market Digest
+
+on:
+  schedule:
+    # 00:00 UTC = 8:00 AM Philippine Time (PHT)
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "pyproject.toml"
+
+      - name: Install jc-trading-ai
+        run: pip install .
+
+      - name: Send daily Telegram digest
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          CRYPTO_WATCHLIST: ${{ secrets.CRYPTO_WATCHLIST || 'BTC/USDT,ETH/USDT,SOL/USDT' }}
+        run: jc-trading-ai digest
