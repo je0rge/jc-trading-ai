@@ -142,7 +142,6 @@ def generate_digest_message(snapshots: list[dict], holdings: list[dict] | None =
         llm = ChatGoogleGenerativeAI(
             model=settings.gemini_model,
             google_api_key=settings.gemini_api_key,
-            temperature=0.2,
         )
         prompt = (
             "Summarize this morning crypto digest in 2-3 short, actionable bullet points "
@@ -150,7 +149,8 @@ def generate_digest_message(snapshots: list[dict], holdings: list[dict] | None =
             "Keep it under 75 words and use plain text bullets:\n"
             f"{ai_context}"
         )
-        summary = html.escape(llm.invoke(prompt).content.strip())
+        raw_text = _extract_llm_text(llm.invoke(prompt).content)
+        summary = html.escape(raw_text)
         lines.append("\n🧠 <b>AI Takeaways:</b>")
         lines.append(summary)
     except Exception as exc:
@@ -181,3 +181,16 @@ def send_daily_digest() -> str:
         raise RuntimeError(f"Telegram API error ({resp.status_code}): {resp.text}")
     print("Sent daily Telegram crypto digest.")
     return message
+
+def _extract_llm_text(content) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and "text" in block:
+                parts.append(str(block["text"]))
+        return "\n".join(parts).strip()
+    return str(content).strip()

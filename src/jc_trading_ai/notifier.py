@@ -19,25 +19,29 @@ def _cooldown_key(asset: str) -> str:
     return f"cooldown:{asset}"
 
 @lru_cache(maxsize=1)
-def _get_kraken_usdt_pairs() -> frozenset[str]:
+def _get_kraken_pairs() -> frozenset[str]:
     try:
         exchange = ccxt.kraken({"enableRateLimit": True})
         markets = exchange.load_markets()
-        return frozenset(sym.upper() for sym in markets if sym.endswith("/USDT"))
+        return frozenset(sym.upper() for sym in markets if sym.endswith(("/USDT", "/USD")))
     except Exception:
         return frozenset()
 
 def build_tradingview_url(asset: str, interval: str = "15") -> str:
-    """Builds a direct TradingView 15m chart URL, falling back to BYBIT for non-Kraken pairs."""
+    """Builds a direct TradingView 15m chart URL, mapping /USDT to /USD on Kraken when needed."""
     clean_symbol = asset.strip().upper()
-    clean_pair = clean_symbol.replace("/", "")
-
     preferred_exchange = settings.tradingview_crypto_exchange.upper()
-    if preferred_exchange == "KRAKEN":
-        kraken_pairs = _get_kraken_usdt_pairs()
-        if kraken_pairs and clean_symbol not in kraken_pairs:
-            preferred_exchange = "BYBIT"
 
+    if preferred_exchange == "KRAKEN":
+        kraken_pairs = _get_kraken_pairs()
+        if kraken_pairs and clean_symbol not in kraken_pairs and clean_symbol.endswith("/USDT"):
+            usd_alt = clean_symbol.replace("/USDT", "/USD")
+            if usd_alt in kraken_pairs:
+                clean_symbol = usd_alt
+            else:
+                preferred_exchange = "COINBASE"
+
+    clean_pair = clean_symbol.replace("/", "")
     tv_symbol = f"{preferred_exchange}:{clean_pair}"
     host = "www." + "tradingview.com"
     path = "/chart/"

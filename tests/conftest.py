@@ -13,14 +13,14 @@ def reset_cooldown_state():
     from jc_trading_ai import notifier
 
     notifier._last_alerted.clear()
-    notifier._get_kraken_usdt_pairs.cache_clear()
+    notifier._get_kraken_pairs.cache_clear()
     with patch(
         "jc_trading_ai.notifier._get_kraken_usdt_pairs",
         return_value=frozenset({"BTC/USDT", "ETH/USDT", "SOL/USDT"}),
     ):
         yield
     notifier._last_alerted.clear()
-    notifier._get_kraken_usdt_pairs.cache_clear()
+    notifier._get_kraken_pairs.cache_clear()
 
 @pytest.fixture(autouse=True)
 def mock_crypto_universe():

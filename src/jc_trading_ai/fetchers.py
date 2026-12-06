@@ -3,20 +3,30 @@ import pandas as pd
 from jc_trading_ai.config import settings
 from jc_trading_ai.indicators import compute_indicators
 
-EXCHANGE_PRIORITY = ("kraken", "bybit")
+EXCHANGE_PRIORITY = ("kraken", "coinbase", "bybit")
 
 EXCLUDED_BASE_ASSETS = {"USDC", "USDT", "DAI", "FDUSD", "TUSD", "USDE", "PYUSD", "EUR", "GBP"}
 
 def _fetch_ohlcv_with_fallback(symbol: str, timeframe: str, limit: int = 100) -> list:
     last_error: Exception | None = None
+    candidates = [symbol]
+    if symbol.endswith("/USDT"):
+        candidates.append(symbol.replace("/USDT", "/USD"))
+
     for exchange_id in EXCHANGE_PRIORITY:
         try:
             exchange_cls = getattr(ccxt, exchange_id)
             exchange = exchange_cls({"enableRateLimit": True})
-            return exchange.fetch_ohlcv(symbol, timeframe=timeframe, limit=limit)
+            for sym in candidates:
+                try:
+                    return exchange.fetch_ohlcv(sym, timeframe=timeframe, limit=limit)
+                except Exception as exc:
+                    last_error = exc
+                    continue
         except Exception as exc:
             last_error = exc
             continue
+
     raise RuntimeError(f"All exchanges failed for {symbol} ({timeframe}): {last_error}")
 
 def fetch_top_volume_usdt_pairs(limit: int = 15) -> list[str]:

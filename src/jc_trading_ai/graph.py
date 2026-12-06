@@ -80,7 +80,6 @@ def evaluate_setups_node(state: AgentState) -> AgentState:
     llm = ChatGoogleGenerativeAI(
         model=settings.gemini_model,
         google_api_key=settings.gemini_api_key,
-        temperature=0,
     ).with_structured_output(IntradaySignal)
 
     signals: list[IntradaySignal] = list(state.get("signals", []))
@@ -133,3 +132,4 @@ def build_graph():
     workflow.add_edge("evaluate", "notify")
     workflow.add_edge("notify", END)
     return workflow.compile()
+
