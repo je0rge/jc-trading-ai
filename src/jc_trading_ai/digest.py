@@ -1,3 +1,4 @@
+import html
 import pandas as pd
 import requests
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -83,46 +84,52 @@ def collect_holdings_snapshots(positions: dict[str, dict], market_lookup: dict[s
 def _format_snapshot_line(s: dict) -> str:
     arrow = "🟢" if s["change_24h_pct"] >= 0 else "🔴"
     sign = "+" if s["change_24h_pct"] >= 0 else ""
+    asset = html.escape(str(s["asset"]))
+    trend = html.escape(str(s["h1_trend"]))
     return (
-        f"{arrow} *{s['asset']}*: `{s['price']}` ({sign}{s['change_24h_pct']}%) | "
-        f"1h: *{s['h1_trend']}* | RSI: `{s['h1_rsi']}` | Vol: `{s['m15_vol_ratio']}x`"
+        f"{arrow} <b>{asset}</b>: <code>{s['price']}</code> ({sign}{s['change_24h_pct']}%) | "
+        f"1h: <b>{trend}</b> | RSI: <code>{s['h1_rsi']}</code> | Vol: <code>{s['m15_vol_ratio']}x</code>"
     )
 
 def _format_holding_line(h: dict) -> str:
+    asset = html.escape(str(h["asset"]))
     if h["current_price"] is None or h["unrealized_pnl_pct"] is None:
-        return f"⚪ *{h['asset']}*: Entry `{h['entry_price']}` (Price unavailable) | SL `{h['stop_loss']}` / TP `{h['take_profit']}`"
+        return (
+            f"⚪ <b>{asset}</b>: Entry <code>{h['entry_price']}</code> (Price unavailable) | "
+            f"SL <code>{h['stop_loss']}</code> / TP <code>{h['take_profit']}</code>"
+        )
 
     pnl = h["unrealized_pnl_pct"]
     arrow = "🟢" if pnl >= 0 else "🔴"
     sign = "+" if pnl >= 0 else ""
     return (
-        f"{arrow} *{h['asset']}*: `{h['current_price']}` ({sign}{pnl}% vs `{h['entry_price']}`) | "
-        f"SL `{h['stop_loss']}` / TP `{h['take_profit']}`"
+        f"{arrow} <b>{asset}</b>: <code>{h['current_price']}</code> ({sign}{pnl}% vs <code>{h['entry_price']}</code>) | "
+        f"SL <code>{h['stop_loss']}</code> / TP <code>{h['take_profit']}</code>"
     )
 
 def generate_digest_message(snapshots: list[dict], holdings: list[dict] | None = None) -> str:
     holdings = holdings or []
     if not snapshots and not holdings:
-        return "📊 *Daily Crypto Digest*\nNo market data could be retrieved today."
+        return "📊 <b>Daily Crypto Digest</b>\nNo market data could be retrieved today."
 
     pinned = [s for s in snapshots if s.get("pinned")]
     dynamic = [s for s in snapshots if not s.get("pinned")]
     top_movers = sorted(dynamic, key=lambda x: abs(x["change_24h_pct"]), reverse=True)[:5]
 
-    lines = ["📊 *DAILY CRYPTO DIGEST*"]
+    lines = ["📊 <b>DAILY CRYPTO DIGEST</b>"]
 
     if holdings:
-        lines.append("\n💼 *Open Holdings:*")
+        lines.append("\n💼 <b>Open Holdings:</b>")
         for h in holdings:
             lines.append(_format_holding_line(h))
 
     if pinned:
-        lines.append("\n📌 *Pinned Watchlist:*")
+        lines.append("\n📌 <b>Pinned Watchlist:</b>")
         for s in pinned:
             lines.append(_format_snapshot_line(s))
 
     if top_movers:
-        lines.append("\n🔥 *Top-Volume Movers (24h):*")
+        lines.append("\n🔥 <b>Top-Volume Movers (24h):</b>")
         for s in top_movers:
             lines.append(_format_snapshot_line(s))
 
@@ -143,12 +150,12 @@ def generate_digest_message(snapshots: list[dict], holdings: list[dict] | None =
             "Keep it under 75 words and use plain text bullets:\n"
             f"{ai_context}"
         )
-        summary = llm.invoke(prompt).content.strip()
-        lines.append("\n🧠 *AI Takeaways:*")
+        summary = html.escape(llm.invoke(prompt).content.strip())
+        lines.append("\n🧠 <b>AI Takeaways:</b>")
         lines.append(summary)
     except Exception as exc:
         print(f"[Digest Gemini Warning] Falling back to raw metrics: {exc}")
-        lines.append("\n⚠️ _AI summary temporarily unavailable (rate limit). Raw metrics shown above._")
+        lines.append("\n⚠️ <i>AI summary temporarily unavailable (rate limit). Raw metrics shown above.</i>")
 
     return "\n".join(lines)
 
@@ -166,10 +173,11 @@ def send_daily_digest() -> str:
         json={
             "chat_id": settings.telegram_chat_id,
             "text": message,
-            "parse_mode": "Markdown",
+            "parse_mode": "HTML",
         },
         timeout=15,
     )
-    resp.raise_for_status()
+    if not resp.ok:
+        raise RuntimeError(f"Telegram API error ({resp.status_code}): {resp.text}")
     print("Sent daily Telegram crypto digest.")
     return message

@@ -22,7 +22,7 @@ def test_send_weekly_report_summarizes_closed_trades_and_health(mocker):
     assert "WEEKLY STRATEGY & HEALTH REPORT" in msg
     assert "Active (last scan 5m ago)" in msg
     assert "Kraken/Bybit feed healthy" in msg
-    assert "`2` (`1W` / `1L`)" in msg
-    assert "Win Rate:* `50.0%`" in msg
-    assert "SOL/USDT` (`+4.0%`)" in msg
+    assert "<code>2</code> (<code>1W</code> / <code>1L</code>)" in msg
+    assert "Win Rate:</b> <code>50.0%</code>" in msg
+    assert "SOL/USDT</code> (<code>+4.0%</code>)" in msg
     assert mock_post.call_count == 1

@@ -1,3 +1,4 @@
+import html
 import json
 import time
 from pathlib import Path
@@ -125,15 +126,17 @@ def _set_last_offset(offset: int) -> None:
 
 def _reply_telegram(text: str) -> None:
     url = "https://" + "api.telegram.org" + "/bot" + settings.telegram_bot_token + "/sendMessage"
-    requests.post(
+    resp = requests.post(
         url,
         json={
             "chat_id": settings.telegram_chat_id,
             "text": text,
-            "parse_mode": "Markdown",
+            "parse_mode": "HTML",
         },
         timeout=10,
-    ).raise_for_status()
+    )
+    if not resp.ok:
+        raise RuntimeError(f"Telegram API error ({resp.status_code}): {resp.text}")
 
 def _compute_default_levels(symbol: str, entry: float) -> tuple[float, float]:
     try:
@@ -149,10 +152,11 @@ def _compute_default_levels(symbol: str, entry: float) -> tuple[float, float]:
 
 def _format_positions_summary(positions: dict[str, dict]) -> str:
     if not positions:
-        return "📭 *Open Positions:* None\nSend `/buy BTC/USDT 95000` to track a position."
+        return "📭 <b>Open Positions:</b> None\nSend <code>/buy BTC/USDT 95000</code> to track a position."
 
-    lines = ["💼 *OPEN POSITIONS*\n"]
+    lines = ["💼 <b>OPEN POSITIONS</b>\n"]
     for sym, pos in positions.items():
+        safe_sym = html.escape(sym)
         entry = float(pos["entry_price"])
         try:
             ohlcv = _fetch_ohlcv_with_fallback(sym, timeframe="15m", limit=5)
@@ -161,12 +165,12 @@ def _format_positions_summary(positions: dict[str, dict]) -> str:
             sign = "+" if pnl_pct >= 0 else ""
             icon = "🟢" if pnl_pct >= 0 else "🔴"
             lines.append(
-                f"{icon} *{sym}* | Entry: `{entry}` | Now: `{curr_price}` ({sign}{pnl_pct:.2f}%)\n"
-                f"   SL: `{pos['stop_loss']}` | TP: `{pos['take_profit']}`"
+                f"{icon} <b>{safe_sym}</b> | Entry: <code>{entry}</code> | Now: <code>{curr_price}</code> ({sign}{pnl_pct:.2f}%)\n"
+                f"   SL: <code>{pos['stop_loss']}</code> | TP: <code>{pos['take_profit']}</code>"
             )
         except Exception:
             lines.append(
-                f"⚪ *{sym}* | Entry: `{entry}` | SL: `{pos['stop_loss']}` | TP: `{pos['take_profit']}`"
+                f"⚪ <b>{safe_sym}</b> | Entry: <code>{entry}</code> | SL: <code>{pos['stop_loss']}</code> | TP: <code>{pos['take_profit']}</code>"
             )
     return "\n".join(lines)
 

@@ -3,14 +3,14 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_ALERT_TEMPLATE = (
-    "{emoji} *{action} ALERT: {asset}* ({confidence})\n"
-    "• *Entry:* `{entry_price}`\n"
-    "• *Stop Loss:* `{stop_loss}`\n"
-    "• *Take Profit:* `{take_profit}`\n"
-    "• *R:R Ratio:* `1:{rr_ratio}`\n"
+    "{emoji} <b>{action} ALERT: {asset}</b> ({confidence})\n"
+    "• <b>Entry:</b> <code>{entry_price}</code>\n"
+    "• <b>Stop Loss:</b> <code>{stop_loss}</code>\n"
+    "• <b>Take Profit:</b> <code>{take_profit}</code>\n"
+    "• <b>R:R Ratio:</b> <code>1:{rr_ratio}</code>\n"
     "{position_size}"
-    "• *Setup:* {reasoning}\n"
-    "📈 [Open 15m TradingView Chart]({chart_url})"
+    "• <b>Setup:</b> {reasoning}\n"
+    "📈 <a href=\"{chart_url}\">Open 15m TradingView Chart</a>"
 )
 
 class Settings(BaseSettings):

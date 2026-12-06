@@ -1,3 +1,4 @@
+import html
 import time
 import requests
 from jc_trading_ai.config import settings
@@ -10,7 +11,6 @@ from jc_trading_ai.portfolio import (
 )
 
 def _check_system_health() -> tuple[str, str]:
-    # 1. Check heartbeat freshness
     last_hb = get_last_heartbeat()
     if last_hb is None:
         hb_status = "⚠️ No recent scan heartbeat recorded yet"
@@ -21,12 +21,11 @@ def _check_system_health() -> tuple[str, str]:
         else:
             hb_status = f"⚠️ Delayed (last scan {mins_ago}m ago — check GitHub Actions)"
 
-    # 2. Check live exchange data feed
     try:
         _fetch_ohlcv_with_fallback("BTC/USDT", timeframe="15m", limit=3)
         feed_status = "✅ Kraken/Bybit feed healthy"
     except Exception as exc:
-        feed_status = f"❌ Feed error: {exc}"
+        feed_status = f"❌ Feed error: {html.escape(str(exc))}"
 
     return hb_status, feed_status
 
@@ -41,17 +40,17 @@ def generate_weekly_report(days: int = 7) -> str:
     hb_status, feed_status = _check_system_health()
 
     lines = [
-        f"🗓️ *WEEKLY STRATEGY & HEALTH REPORT ({days}D)*",
-        "\n🩺 *System Health:*",
-        f"• *Scanner:* {hb_status}",
-        f"• *Market Data:* {feed_status}",
-        f"• *Open Holdings:* `{len(open_positions)}` active",
-        f"\n📈 *Closed Trades Summary ({days}d):*",
+        f"🗓️ <b>WEEKLY STRATEGY &amp; HEALTH REPORT ({days}D)</b>",
+        "\n🩺 <b>System Health:</b>",
+        f"• <b>Scanner:</b> {hb_status}",
+        f"• <b>Market Data:</b> {feed_status}",
+        f"• <b>Open Holdings:</b> <code>{len(open_positions)}</code> active",
+        f"\n📈 <b>Closed Trades Summary ({days}d):</b>",
     ]
 
     if not recent:
         lines.append("• No trades closed in the last 7 days.")
-        lines.append("• _Tip: Log exits via `/sell PAIR EXIT_PRICE` in Telegram to track weekly PnL._")
+        lines.append("• <i>Tip: Log exits via <code>/sell PAIR EXIT_PRICE</code> in Telegram to track weekly PnL.</i>")
     else:
         total = len(recent)
         wins = [t for t in recent if float(t["pnl_pct"]) > 0]
@@ -64,13 +63,16 @@ def generate_weekly_report(days: int = 7) -> str:
         best_sign = "+" if float(best["pnl_pct"]) >= 0 else ""
         worst_sign = "+" if float(worst["pnl_pct"]) >= 0 else ""
 
+        best_asset = html.escape(str(best["asset"]))
+        worst_asset = html.escape(str(worst["asset"]))
+
         lines.extend(
             [
-                f"• *Closed Trades:* `{total}` (`{len(wins)}W` / `{total - len(wins)}L`)",
-                f"• *Win Rate:* `{win_rate:.1f}%`",
-                f"• *Avg Return / Trade:* `{avg_sign}{avg_pnl:.2f}%`",
-                f"• *Best Trade:* `{best['asset']}` (`{best_sign}{best['pnl_pct']}%`)",
-                f"• *Worst Trade:* `{worst['asset']}` (`{worst_sign}{worst['pnl_pct']}%`)",
+                f"• <b>Closed Trades:</b> <code>{total}</code> (<code>{len(wins)}W</code> / <code>{total - len(wins)}L</code>)",
+                f"• <b>Win Rate:</b> <code>{win_rate:.1f}%</code>",
+                f"• <b>Avg Return / Trade:</b> <code>{avg_sign}{avg_pnl:.2f}%</code>",
+                f"• <b>Best Trade:</b> <code>{best_asset}</code> (<code>{best_sign}{best['pnl_pct']}%</code>)",
+                f"• <b>Worst Trade:</b> <code>{worst_asset}</code> (<code>{worst_sign}{worst['pnl_pct']}%</code>)",
             ]
         )
 
@@ -84,10 +86,11 @@ def send_weekly_report(days: int = 7) -> str:
         json={
             "chat_id": settings.telegram_chat_id,
             "text": message,
-            "parse_mode": "Markdown",
+            "parse_mode": "HTML",
         },
         timeout=15,
     )
-    resp.raise_for_status()
+    if not resp.ok:
+        raise RuntimeError(f"Telegram API error ({resp.status_code}): {resp.text}")
     print("Sent weekly Telegram strategy & health report.")
     return message

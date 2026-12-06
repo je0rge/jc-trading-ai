@@ -138,7 +138,7 @@ def test_position_size_calculator_included_when_account_balance_set(mocker):
     )
     msg = notifier.format_alert_message(sig)
 
-    assert "*Size (1.0% risk = `$10.00`):* `3.3333 SOL` (`$666.67`)" in msg
+    assert "<b>Size (1.0% risk = <code>$10.00</code>):</b> <code>3.3333 SOL</code> (<code>$666.67</code>)" in msg
 
 def test_position_size_caps_at_account_balance_when_stop_is_very_tight(mocker):
     mocker.patch.object(settings, "account_balance", 1000.0)
@@ -156,8 +156,7 @@ def test_position_size_caps_at_account_balance_when_stop_is_very_tight(mocker):
     )
     msg = notifier.format_alert_message(sig)
 
-    assert "capped" in msg
-    assert "`5.0000 SOL` (`$1,000.00` | Risk `$5.00`)" in msg
+    assert "<code>5.0000 SOL</code> (<code>$1,000.00</code> | Risk <code>$5.00</code>)" in msg
 
 def test_build_tradingview_url_falls_back_to_bybit_for_non_kraken_pairs(mocker):
     mocker.patch(

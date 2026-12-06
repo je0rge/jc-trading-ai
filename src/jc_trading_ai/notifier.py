@@ -1,12 +1,22 @@
+from functools import lru_cache
+import html
 import time
 from urllib.parse import quote
+import ccxt
 import requests
 from jc_trading_ai.config import settings
 from jc_trading_ai.schemas import IntradaySignal
-from functools import lru_cache
-import ccxt
 
 _last_alerted: dict[str, float] = {}
+
+def _upstash_enabled() -> bool:
+    return bool(settings.upstash_redis_rest_url and settings.upstash_redis_rest_token)
+
+def _upstash_headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {settings.upstash_redis_rest_token}"}
+
+def _cooldown_key(asset: str) -> str:
+    return f"cooldown:{asset}"
 
 @lru_cache(maxsize=1)
 def _get_kraken_usdt_pairs() -> frozenset[str]:
@@ -25,7 +35,6 @@ def build_tradingview_url(asset: str, interval: str = "15") -> str:
     preferred_exchange = settings.tradingview_crypto_exchange.upper()
     if preferred_exchange == "KRAKEN":
         kraken_pairs = _get_kraken_usdt_pairs()
-        # If Kraken markets loaded and this pair isn't listed on Kraken, use BYBIT on TradingView
         if kraken_pairs and clean_symbol not in kraken_pairs:
             preferred_exchange = "BYBIT"
 
@@ -34,15 +43,6 @@ def build_tradingview_url(asset: str, interval: str = "15") -> str:
     path = "/chart/"
     query = f"?symbol={quote(tv_symbol, safe=':')}&interval={interval}"
     return f"https://{host}{path}{query}"
-
-def _upstash_enabled() -> bool:
-    return bool(settings.upstash_redis_rest_url and settings.upstash_redis_rest_token)
-
-def _upstash_headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {settings.upstash_redis_rest_token}"}
-
-def _cooldown_key(asset: str) -> str:
-    return f"cooldown:{asset}"
 
 def _calculate_position_size_line(signal: IntradaySignal) -> str:
     if settings.account_balance is None or settings.account_balance <= 0:
@@ -57,22 +57,20 @@ def _calculate_position_size_line(signal: IntradaySignal) -> str:
     risk_usdt = settings.account_balance * (settings.risk_per_trade_pct / 100.0)
     coin_qty = risk_usdt / stop_distance
     notional_usdt = coin_qty * signal.entry_price
+    base_coin = html.escape(signal.asset.split("/")[0])
 
-    # Cap notional to 100% of account balance for spot safety
     if notional_usdt > settings.account_balance:
         notional_usdt = settings.account_balance
         coin_qty = notional_usdt / signal.entry_price
         actual_risk = coin_qty * stop_distance
-        base_coin = signal.asset.split("/")[0]
         return (
-            f"• *Size ({settings.risk_per_trade_pct}% max, capped):* "
-            f"`{coin_qty:.4f} {base_coin}` (`${notional_usdt:,.2f}` | Risk `${actual_risk:,.2f}`)\n"
+            f"• <b>Size ({settings.risk_per_trade_pct}% max, capped):</b> "
+            f"<code>{coin_qty:.4f} {base_coin}</code> (<code>${notional_usdt:,.2f}</code> | Risk <code>${actual_risk:,.2f}</code>)\n"
         )
 
-    base_coin = signal.asset.split("/")[0]
     return (
-        f"• *Size ({settings.risk_per_trade_pct}% risk = `${risk_usdt:,.2f}`):* "
-        f"`{coin_qty:.4f} {base_coin}` (`${notional_usdt:,.2f}`)\n"
+        f"• <b>Size ({settings.risk_per_trade_pct}% risk = <code>${risk_usdt:,.2f}</code>):</b> "
+        f"<code>{coin_qty:.4f} {base_coin}</code> (<code>${notional_usdt:,.2f}</code>)\n"
     )
 
 def format_alert_message(signal: IntradaySignal) -> str:
@@ -81,20 +79,19 @@ def format_alert_message(signal: IntradaySignal) -> str:
     reward = abs(signal.take_profit - signal.entry_price)
     rr_ratio = round(reward / risk, 2) if risk > 0 else 0.0
 
-    # Support escaped \n if defined in a single-line .env variable
     template = settings.alert_template.replace("\\n", "\n")
 
     return template.format(
         emoji=emoji,
-        action=signal.action,
-        asset=signal.asset,
-        confidence=signal.confidence,
+        action=html.escape(signal.action),
+        asset=html.escape(signal.asset),
+        confidence=html.escape(signal.confidence),
         entry_price=signal.entry_price,
         stop_loss=signal.stop_loss,
         take_profit=signal.take_profit,
         rr_ratio=rr_ratio,
         position_size=_calculate_position_size_line(signal),
-        reasoning=signal.reasoning,
+        reasoning=html.escape(signal.reasoning),
         chart_url=build_tradingview_url(signal.asset),
     )
 
@@ -139,12 +136,13 @@ def send_telegram_alert(signal: IntradaySignal, bypass_cooldown: bool = False) -
         json={
             "chat_id": settings.telegram_chat_id,
             "text": msg,
-            "parse_mode": "Markdown",
+            "parse_mode": "HTML",
             "disable_web_page_preview": True,
         },
         timeout=10,
     )
-    resp.raise_for_status()
+    if not resp.ok:
+        raise RuntimeError(f"Telegram API error ({resp.status_code}): {resp.text}")
     if not bypass_cooldown:
         _record_cooldown(signal.asset)
     print(f"Sent Telegram alert for {signal.asset}")
