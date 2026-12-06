@@ -53,6 +53,28 @@ jc-trading-ai test-alert
 
 ---
 
+## Telegram Bot Setup
+
+Before running `jc-trading-ai`, create your personal Telegram bot and get your chat ID:
+
+1. **Create a Bot via `@BotFather`:**
+   * Open Telegram and search for **`@BotFather`** (verified blue checkmark).
+   * Send `/newbot`, give your bot a display name (e.g., `JC Crypto Scanner`), and choose a unique username ending in `bot` (e.g., `jc_crypto_alerts_bot`).
+   * Copy the **HTTP API Token** (`123456789:ABC...`) — this is your **`TELEGRAM_BOT_TOKEN`**.
+2. **Start a Chat with Your New Bot:**
+   * Tap the `t.me/<your_bot_username>` link `@BotFather` gives you and click **Start** (or send `/start`). *(Bots cannot message you first until you initiate the chat.)*
+3. **Get Your Numeric `TELEGRAM_CHAT_ID`:**
+   * Search for **`@userinfobot`** (or `@RawDataBot`) in Telegram and send `/start`.
+   * Copy the numeric **`Id`** value (e.g., `987654321`) — this is your **`TELEGRAM_CHAT_ID`**.
+4. **Save & Verify:**
+   * Paste both values into your `.env` file (and **GitHub Repository Secrets** for cloud runs), then run:
+     ```bash
+     jc-trading-ai test-alert
+     ```
+   * Confirm that a sample `BUY ALERT` with a clickable TradingView chart link arrives in your Telegram chat.
+
+---
+
 ## Telegram Bot Commands
 
 Message your bot directly in Telegram anytime to manage your open holdings. Commands are processed on the next 15-minute scan cycle (or immediately when running `jc-trading-ai --once`) and are restricted strictly to your configured `TELEGRAM_CHAT_ID`.
