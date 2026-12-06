@@ -10,16 +10,20 @@ def test_crypto_fetcher_falls_back_to_bybit_when_kraken_fails(mocker):
     mock_kraken = MagicMock()
     mock_kraken.fetch_ohlcv.side_effect = RuntimeError("Kraken temporary error")
 
+    mock_coinbase = MagicMock()
+    mock_coinbase.fetch_ohlcv.side_effect = RuntimeError("Coinbase temporary error")
+
     mock_bybit = MagicMock()
     mock_bybit.fetch_ohlcv.return_value = sample_candles
 
     mocker.patch("jc_trading_ai.fetchers.ccxt.kraken", return_value=mock_kraken)
+    mocker.patch("jc_trading_ai.fetchers.ccxt.coinbase", return_value=mock_coinbase)
     mocker.patch("jc_trading_ai.fetchers.ccxt.bybit", return_value=mock_bybit)
 
     result = fetchers.fetch_crypto_setup("SOL/USDT")
 
     assert result is None
-    assert mock_kraken.fetch_ohlcv.call_count == 2
+    assert mock_kraken.fetch_ohlcv.call_count == 4
     assert mock_bybit.fetch_ohlcv.call_count == 2
 
 def test_get_crypto_scan_universe_combines_watchlist_and_top_volume(mocker):

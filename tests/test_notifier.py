@@ -158,15 +158,16 @@ def test_position_size_caps_at_account_balance_when_stop_is_very_tight(mocker):
 
     assert "<code>5.0000 SOL</code> (<code>$1,000.00</code> | Risk <code>$5.00</code>)" in msg
 
-def test_build_tradingview_url_falls_back_to_bybit_for_non_kraken_pairs(mocker):
+def test_build_tradingview_url_falls_back_to_usd_or_coinbase_for_non_kraken_usdt_pairs(mocker):
     mocker.patch(
         "jc_trading_ai.notifier._get_kraken_pairs",
-        return_value=frozenset({"BTC/USDT", "ETH/USDT", "SOL/USDT"}),
+        return_value=frozenset({"BTC/USDT", "ETH/USDT", "SOL/USDT", "SLP/USD"}),
     )
 
     btc_url = notifier.build_tradingview_url("BTC/USDT")
     slp_url = notifier.build_tradingview_url("SLP/USDT")
+    unlisted_url = notifier.build_tradingview_url("UNKNOWN/USDT")
 
     assert btc_url.endswith("/chart/?symbol=KRAKEN:BTCUSDT&interval=15")
-    assert slp_url.endswith("/chart/?symbol=BYBIT:SLPUSDT&interval=15")
-
+    assert slp_url.endswith("/chart/?symbol=KRAKEN:SLPUSD&interval=15")
+    assert unlisted_url.endswith("/chart/?symbol=COINBASE:UNKNOWNUSDT&interval=15")
