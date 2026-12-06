@@ -160,7 +160,7 @@ def test_position_size_caps_at_account_balance_when_stop_is_very_tight(mocker):
 
 def test_build_tradingview_url_falls_back_to_bybit_for_non_kraken_pairs(mocker):
     mocker.patch(
-        "jc_trading_ai.notifier._get_kraken_usdt_pairs",
+        "jc_trading_ai.notifier._get_kraken_pairs",
         return_value=frozenset({"BTC/USDT", "ETH/USDT", "SOL/USDT"}),
     )
 

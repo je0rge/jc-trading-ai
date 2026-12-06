@@ -15,7 +15,7 @@ def reset_cooldown_state():
     notifier._last_alerted.clear()
     notifier._get_kraken_pairs.cache_clear()
     with patch(
-        "jc_trading_ai.notifier._get_kraken_usdt_pairs",
+        "jc_trading_ai.notifier._get_kraken_pairs",
         return_value=frozenset({"BTC/USDT", "ETH/USDT", "SOL/USDT"}),
     ):
         yield
