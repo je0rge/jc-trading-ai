@@ -1,3 +1,4 @@
+import time
 from unittest.mock import MagicMock
 from jc_trading_ai import portfolio
 from jc_trading_ai.config import settings
