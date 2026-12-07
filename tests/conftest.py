@@ -36,3 +36,9 @@ def mock_portfolio_sync():
     """Prevent live Telegram getUpdates calls during graph tests."""
     with patch("jc_trading_ai.graph.sync_telegram_commands", return_value={}):
         yield
+
+@pytest.fixture(autouse=True)
+def mock_usdt_php_rate():
+    """Provide a deterministic USDT->PHP rate during unit tests."""
+    with patch("jc_trading_ai.fetchers.get_usdt_php_rate", return_value=58.0):
+        yield

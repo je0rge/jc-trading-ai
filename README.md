@@ -73,6 +73,16 @@ Before running `jc-trading-ai`, create your personal Telegram bot and get your c
      jc-trading-ai test-alert
      ```
    * Confirm that a sample `BUY ALERT` with a clickable TradingView chart link arrives in your Telegram chat.
+5. **Register Telegram `/` Autocomplete Menu *(Optional)*:**
+   * Message **`@BotFather`** → send `/setcommands` → select your bot, and paste:
+     ```text
+     buy - Track a position (/buy SOL/USDT 185.50 [QTY] [SL] [TP])
+     sell - Close or partially sell (/sell SOL/USDT [EXIT] [QTY])
+     positions - View live holdings, portfolio value & PnL (\$ / ₱)
+     status - Check scanner heartbeat, watchlist & auto-trade mode
+     help - Show all command formats and examples
+     ```
+   * Reopen your bot chat in Telegram to see the blue **Menu** button and `/` command autocomplete.
 
 ---
 
@@ -83,12 +93,14 @@ Message your bot directly in Telegram anytime to manage your open holdings. Comm
 | Command | Example | Description |
 | :--- | :--- | :--- |
 | `/buy <PAIR> <ENTRY>` | `/buy SOL/USDT 185.50` | Tracks an open long position (percentage PnL only) with automatic `1.5x ATR` stop-loss and `2.5x ATR` take-profit levels. |
-| `/buy <PAIR> <ENTRY> <QTY>` | `/buy SOL/USDT 185.50 5.5` | Tracks an open position with exact coin quantity (`5.5 SOL`) for live dollar (`$`) PnL tracking and auto ATR SL/TP. |
+| `/buy <PAIR> <ENTRY> <QTY>` | `/buy SOL/USDT 185.50 5.5` | Tracks an open position with exact coin quantity (`5.5 SOL`) for live dollar (`$`) and peso (`₱`) PnL tracking and auto ATR SL/TP. |
 | `/buy <PAIR> <ENTRY> <SL> <TP>` | `/buy BTC/USDT 94500 92000 99500` | Tracks an open position (percentage PnL only) with custom stop-loss and take-profit prices. |
 | `/buy <PAIR> <ENTRY> <QTY> <SL> <TP>` | `/buy SOL/USDT 185.50 5.5 182.80 190.00` | Tracks an open position with exact coin quantity and custom SL/TP prices. |
-| `/positions` | `/positions` | Replies with all open positions, live prices, unrealized `%` and `$` PnL, total portfolio unrealized PnL, and SL/TP levels. |
-| `/sell <PAIR> [EXIT_PRICE]` | `/sell SOL/USDT 190.00` | Closes the entire position (using `EXIT_PRICE` or live price if omitted), logs `%` and `$` realized PnL, and stops exit monitoring. |
-| `/sell <PAIR> <EXIT_PRICE> <QTY>` | `/sell SOL/USDT 190.00 2.5` | **Partial sell:** Locks in realized `%` and `$` PnL on `2.5 SOL` while keeping the remaining `3.0 SOL` open and monitored. |
+| `/positions` | `/positions` | Replies with all open positions, live prices, unrealized `%`, `$`, and `₱` PnL, total portfolio value, and SL/TP levels. |
+| `/sell <PAIR> [EXIT_PRICE]` | `/sell SOL/USDT 190.00` | Closes the entire position (using `EXIT_PRICE` or live price if omitted), logs `%`, `$`, and `₱` realized PnL, and stops exit monitoring. |
+| `/sell <PAIR> <EXIT_PRICE> <QTY>` | `/sell SOL/USDT 190.00 2.5` | **Partial sell:** Locks in realized `%`, `$`, and `₱` PnL on `2.5 SOL` while keeping the remaining `3.0 SOL` open and monitored. |
+| `/status` | `/status` | Checks scanner heartbeat, active open holdings count, Coins.ph auto-trade mode, state storage, and pinned watchlist. |
+| `/help` | `/help` | Replies with an interactive cheat sheet of all `/buy`, `/sell`, and `/positions` command formats. |
 
 ### How Position Exit Alerts Work
 While a pair is tracked in your open holdings:

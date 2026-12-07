@@ -73,8 +73,13 @@ def test_executor_live_places_market_buy_resting_tp_and_saves_position(mocker):
     mock_save = mocker.patch("jc_trading_ai.executor.save_positions")
 
     mock_exchange = MagicMock()
-    mock_exchange.load_markets.return_value = {"SOL/USDT": {"symbol": "SOL/USDT"}}
-    mock_exchange.fetch_balance.return_value = {"USDT": {"free": 100.0}}
+    mock_exchange.load_markets.return_value = {
+        "SOL/USDT": {"symbol": "SOL/USDT", "limits": {"cost": {"min": 5.0}, "amount": {"min": 0.001}}}
+    }
+    mock_exchange.fetch_balance.side_effect = [
+        {"USDT": {"free": 100.0}},
+        {"SOL": {"free": 0.1248}},
+    ]
     mock_exchange.amount_to_precision.side_effect = lambda sym, amt: f"{amt:.4f}"
     mock_exchange.price_to_precision.side_effect = lambda sym, px: f"{px:.2f}"
     mock_exchange.create_market_buy_order.return_value = {
@@ -88,11 +93,11 @@ def test_executor_live_places_market_buy_resting_tp_and_saves_position(mocker):
     assert result == {
         "mode": "LIVE",
         "asset": "SOL/USDT",
-        "qty": 0.125,
+        "qty": 0.1248,
         "entry_price": 200.2,
     }
     mock_exchange.create_market_buy_order.assert_called_once_with("SOL/USDT", 0.125)
-    mock_exchange.create_limit_sell_order.assert_called_once_with("SOL/USDT", 0.125, 205.0)
+    mock_exchange.create_limit_sell_order.assert_called_once_with("SOL/USDT", 0.1248, 205.0)
     assert mock_save.call_count == 1
     assert saved_positions["SOL/USDT"]["entry_price"] == 200.2
     assert saved_positions["SOL/USDT"]["auto_executed"] is True

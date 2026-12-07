@@ -3,7 +3,7 @@ import pandas as pd
 import requests
 from langchain_google_genai import ChatGoogleGenerativeAI
 from jc_trading_ai.config import settings
-from jc_trading_ai.fetchers import _fetch_ohlcv_with_fallback, get_crypto_scan_universe
+from jc_trading_ai.fetchers import _fetch_ohlcv_with_fallback, get_crypto_scan_universe, format_usd_php
 from jc_trading_ai.indicators import compute_indicators
 from jc_trading_ai.portfolio import sync_telegram_commands
 
@@ -105,9 +105,7 @@ def _format_holding_line(h: dict) -> str:
     sign = "+" if pnl >= 0 else ""
     usd_str = ""
     if h.get("unrealized_pnl_usd") is not None:
-        u = float(h["unrealized_pnl_usd"])
-        u_sign = "+" if u >= 0 else "-"
-        usd_str = f" / <code>{u_sign}${abs(u):,.2f}</code>"
+        usd_str = f" / <code>{format_usd_php(float(h['unrealized_pnl_usd']), signed=True)}</code>"
 
     return (
         f"{arrow} <b>{asset}</b>{qty_str}: <code>{h['current_price']}</code> "
@@ -128,8 +126,27 @@ def generate_digest_message(snapshots: list[dict], holdings: list[dict] | None =
 
     if holdings:
         lines.append("\n💼 <b>Open Holdings:</b>")
+        total_portfolio_usd = 0.0
+        total_unrealized_usd = 0.0
+        has_any_qty = False
+
         for h in holdings:
             lines.append(_format_holding_line(h))
+            if h.get("qty") is not None and h.get("current_price") is not None:
+                qty_val = float(h["qty"])
+                curr_val = float(h["current_price"])
+                total_portfolio_usd += curr_val * qty_val
+                if h.get("unrealized_pnl_usd") is not None:
+                    total_unrealized_usd += float(h["unrealized_pnl_usd"])
+                has_any_qty = True
+
+        if has_any_qty:
+            lines.append(
+                f"📦 <b>Total Portfolio Value:</b> <code>{format_usd_php(total_portfolio_usd, signed=False)}</code>"
+            )
+            lines.append(
+                f"💰 <b>Total Unrealized PnL:</b> <code>{format_usd_php(total_unrealized_usd, signed=True)}</code>"
+            )
 
     if pinned:
         lines.append("\n📌 <b>Pinned Watchlist:</b>")

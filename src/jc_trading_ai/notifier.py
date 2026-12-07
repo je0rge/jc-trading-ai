@@ -6,6 +6,7 @@ import ccxt
 import requests
 from jc_trading_ai.config import settings
 from jc_trading_ai.schemas import IntradaySignal
+from jc_trading_ai.fetchers import format_usd_php
 
 _last_alerted: dict[str, float] = {}
 
@@ -69,12 +70,14 @@ def _calculate_position_size_line(signal: IntradaySignal) -> str:
         actual_risk = coin_qty * stop_distance
         return (
             f"• <b>Size ({settings.risk_per_trade_pct}% max, capped):</b> "
-            f"<code>{coin_qty:.4f} {base_coin}</code> (<code>${notional_usdt:,.2f}</code> | Risk <code>${actual_risk:,.2f}</code>)\n"
+            f"<code>{coin_qty:.4f} {base_coin}</code> "
+            f"(<code>{format_usd_php(notional_usdt, signed=False)}</code> | "
+            f"Risk <code>{format_usd_php(actual_risk, signed=False)}</code>)\n"
         )
 
     return (
-        f"• <b>Size ({settings.risk_per_trade_pct}% risk = <code>${risk_usdt:,.2f}</code>):</b> "
-        f"<code>{coin_qty:.4f} {base_coin}</code> (<code>${notional_usdt:,.2f}</code>)\n"
+        f"• <b>Size ({settings.risk_per_trade_pct}% risk = <code>{format_usd_php(risk_usdt, signed=False)}</code>):</b> "
+        f"<code>{coin_qty:.4f} {base_coin}</code> (<code>{format_usd_php(notional_usdt, signed=False)}</code>)\n"
     )
 
 def _format_execution_status_line(execution_result: dict | None) -> str:

@@ -2,6 +2,10 @@ import ccxt
 import pandas as pd
 from jc_trading_ai.config import settings
 from jc_trading_ai.indicators import compute_indicators
+import time
+import requests
+
+_cached_php_rate: tuple[float, float] | None = None  # (rate, fetched_at)
 
 EXCHANGE_PRIORITY = ("kraken", "coinbase", "bybit")
 
@@ -89,3 +93,43 @@ def fetch_crypto_setup(symbol: str) -> dict | None:
 
     h1 = compute_indicators(df_1h)
     return {"asset": symbol, "type": "CRYPTO", "15m": m15, "1h": h1}
+
+def get_usdt_php_rate() -> float:
+    """Fetches live USDT/PHP rate from Coins.ph Spot, falling back to public FX API or config default."""
+    global _cached_php_rate
+    now = time.time()
+    if _cached_php_rate is not None and (now - _cached_php_rate[1]) < 900:
+        return _cached_php_rate[0]
+
+    # 1. Try Coins.ph live USDT/PHP ticker
+    try:
+        coins = ccxt.coinsph({"enableRateLimit": True})
+        ticker = coins.fetch_ticker("USDT/PHP")
+        last = float(ticker.get("last") or 0.0)
+        if last > 0:
+            _cached_php_rate = (last, now)
+            return last
+    except Exception:
+        pass
+
+    # 2. Fallback to free FX API (Frankfurter)
+    try:
+        resp = requests.get("https://frankfurter.app", timeout=5)
+        resp.raise_for_status()
+        rate = float(resp.json().get("rates", {}).get("PHP") or 0.0)
+        if rate > 0:
+            _cached_php_rate = (rate, now)
+            return rate
+    except Exception:
+        pass
+
+    return settings.usd_php_fallback_rate
+
+def format_usd_php(amount_usd: float, signed: bool = True) -> str:
+    """Formats a USDT/USD dollar value alongside its PHP equivalent (e.g. '+$25.00 / +₱1,450.00')."""
+    rate = get_usdt_php_rate()
+    amount_php = amount_usd * rate
+    if signed:
+        sign = "+" if amount_usd >= 0 else "-"
+        return f"{sign}${abs(amount_usd):,.2f} / {sign}₱{abs(amount_php):,.2f}"
+    return f"${amount_usd:,.2f} / ₱{amount_php:,.2f}"

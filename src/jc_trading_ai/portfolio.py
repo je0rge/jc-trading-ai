@@ -6,7 +6,7 @@ from urllib.parse import quote
 import pandas as pd
 import requests
 from jc_trading_ai.config import settings
-from jc_trading_ai.fetchers import _fetch_ohlcv_with_fallback
+from jc_trading_ai.fetchers import _fetch_ohlcv_with_fallback, format_usd_php
 from jc_trading_ai.indicators import compute_indicators
 from jc_trading_ai.notifier import send_telegram_alert
 from jc_trading_ai.schemas import IntradaySignal
@@ -155,6 +155,7 @@ def _format_positions_summary(positions: dict[str, dict]) -> str:
         return "📭 <b>Open Positions:</b> None\nSend <code>/buy BTC/USDT 95000</code> or <code>/buy BTC/USDT 95000 0.05</code> to track a position."
 
     lines = ["💼 <b>OPEN POSITIONS</b>\n"]
+    total_portfolio_usd = 0.0
     total_unrealized_usd = 0.0
     has_any_qty = False
 
@@ -173,11 +174,12 @@ def _format_positions_summary(positions: dict[str, dict]) -> str:
 
             usd_str = ""
             if qty is not None:
+                position_value_usd = curr_price * qty
                 pnl_usd = (curr_price - entry) * qty
+                total_portfolio_usd += position_value_usd
                 total_unrealized_usd += pnl_usd
                 has_any_qty = True
-                usd_sign = "+" if pnl_usd >= 0 else "-"
-                usd_str = f" / <code>{usd_sign}${abs(pnl_usd):,.2f}</code>"
+                usd_str = f" / <code>{format_usd_php(pnl_usd, signed=True)}</code>"
 
             lines.append(
                 f"{icon} <b>{safe_sym}</b>{qty_label} | Entry: <code>{entry}</code> | Now: <code>{curr_price}</code> "
@@ -191,11 +193,47 @@ def _format_positions_summary(positions: dict[str, dict]) -> str:
             )
 
     if has_any_qty:
-        tot_sign = "+" if total_unrealized_usd >= 0 else "-"
-        lines.append(f"\n💰 <b>Total Unrealized PnL:</b> <code>{tot_sign}${abs(total_unrealized_usd):,.2f}</code>")
+        lines.append(
+            f"\n📦 <b>Total Portfolio Value:</b> <code>{format_usd_php(total_portfolio_usd, signed=False)}</code>"
+        )
+        lines.append(
+            f"💰 <b>Total Unrealized PnL:</b> <code>{format_usd_php(total_unrealized_usd, signed=True)}</code>"
+        )
 
     return "\n".join(lines)
 
+def _format_status_summary(positions: dict[str, dict]) -> str:
+    last_hb = get_last_heartbeat()
+    if last_hb is None:
+        hb_str = "⚠️ No scan heartbeat recorded yet"
+    else:
+        mins_ago = int((time.time() - last_hb) / 60)
+        hb_str = (
+            f"✅ Active (<code>{mins_ago}m</code> ago)"
+            if mins_ago <= 45
+            else f"⚠️ Delayed (<code>{mins_ago}m</code> ago)"
+        )
+
+    if settings.auto_trade_enabled:
+        trade_mode = (
+            f"🟡 Enabled (DRY-RUN | Max <code>${settings.max_trade_usdt:g}</code>)"
+            if settings.auto_trade_dry_run
+            else f"🟢 LIVE (Max <code>${settings.max_trade_usdt:g}</code> | Max <code>{settings.max_open_positions}</code> pos)"
+        )
+    else:
+        trade_mode = "⚪ Disabled (Alerts only)"
+
+    watchlist_str = html.escape(", ".join(settings.crypto_symbols)) or "None"
+    storage_str = "Upstash Redis" if _upstash_enabled() else "Local JSON"
+
+    return (
+        "📡 <b>JC-TRADING-AI STATUS</b>\n\n"
+        f"• <b>Scanner:</b> {hb_str}\n"
+        f"• <b>Open Holdings:</b> <code>{len(positions)}</code> active\n"
+        f"• <b>Coins.ph Auto-Trade:</b> {trade_mode}\n"
+        f"• <b>State Storage:</b> <code>{storage_str}</code>\n"
+        f"• <b>Pinned Watchlist:</b> <code>{watchlist_str}</code>"
+    )
 
 def sync_telegram_commands() -> dict[str, dict]:
     """Polls Telegram getUpdates for /buy, /sell, and /positions commands."""
@@ -263,7 +301,11 @@ def sync_telegram_commands() -> dict[str, dict]:
                 }
                 changed = True
                 safe_sym = html.escape(symbol)
-                qty_line = f"• <b>Quantity:</b> <code>{qty:g}</code> (<code>${entry * qty:,.2f}</code>)\n" if qty else ""
+                qty_line = (
+                    f"• <b>Quantity:</b> <code>{qty:g}</code> (<code>{format_usd_php(entry * qty, signed=False)}</code>)\n"
+                    if qty
+                    else ""
+                )
                 _reply_telegram(
                     f"✅ <b>Tracked BUY: {safe_sym}</b>\n"
                     f"• <b>Entry:</b> <code>{entry}</code>\n"
@@ -276,141 +318,105 @@ def sync_telegram_commands() -> dict[str, dict]:
                     "⚠️ Usage: <code>/buy BTC/USDT 95000</code> or <code>/buy BTC/USDT 95000 0.05</code>"
                 )
 
-
         elif cmd == "/sell" and len(parts) >= 2:
-
             symbol = parts[1].upper()
-
             if "/" not in symbol:
                 symbol = f"{symbol}/USDT"
 
             if symbol in positions:
-
                 pos = positions[symbol]
-
                 entry = float(pos["entry_price"])
-
                 held_qty = float(pos["qty"]) if pos.get("qty") is not None else None
-
                 exit_price = None
-
                 sell_qty = None
 
                 if len(parts) >= 3:
-
                     try:
-
                         exit_price = float(parts[2])
-
                     except ValueError:
-
                         pass
 
                 if len(parts) >= 4:
-
                     try:
-
                         sell_qty = float(parts[3])
-
                     except ValueError:
-
                         pass
 
                 if exit_price is None:
-
                     try:
-
                         ohlcv = _fetch_ohlcv_with_fallback(symbol, timeframe="15m", limit=3)
-
                         exit_price = float(ohlcv[-1][4])
-
                     except Exception:
-
                         exit_price = entry
 
                 pnl_pct = round(((exit_price - entry) / entry) * 100.0, 2)
-
                 sign = "+" if pnl_pct >= 0 else ""
 
                 # Determine full vs. partial sell
-
                 is_partial = (
-
                         held_qty is not None
-
                         and sell_qty is not None
-
                         and 0 < sell_qty < held_qty
-
                 )
 
                 closed_qty = sell_qty if is_partial else held_qty
-
                 pnl_usd = round((exit_price - entry) * closed_qty, 2) if closed_qty is not None else None
 
                 if is_partial:
-
                     remaining = round(held_qty - sell_qty, 8)
-
                     pos["qty"] = remaining
-
                     positions[symbol] = pos
-
                     header = f"✂️ <b>Partial SELL: {html.escape(symbol)}</b> (Remaining: <code>{remaining:g}</code>)"
-
                 else:
-
                     positions.pop(symbol)
-
                     header = f"🗑️ <b>Closed Position: {html.escape(symbol)}</b>"
 
                 changed = True
-
                 _append_closed_trade(
-
                     {
-
                         "asset": symbol,
-
                         "entry_price": entry,
-
                         "exit_price": exit_price,
-
                         "qty": closed_qty,
-
                         "pnl_pct": pnl_pct,
-
                         "pnl_usd": pnl_usd,
-
                         "closed_at": time.time(),
-
                     }
-
                 )
 
-                usd_part = ""
-
-                if pnl_usd is not None:
-                    usd_sign = "+" if pnl_usd >= 0 else "-"
-
-                    usd_part = f" (<code>{usd_sign}${abs(pnl_usd):,.2f}</code>)"
-
+                usd_part = f" (<code>{format_usd_php(pnl_usd, signed=True)}</code>)" if pnl_usd is not None else ""
                 _reply_telegram(
-
                     f"{header}\n"
-
                     f"• <b>Entry:</b> <code>{entry}</code> → <b>Exit:</b> <code>{exit_price}</code>\n"
-
                     f"• <b>Realized PnL:</b> <code>{sign}{pnl_pct}%</code>{usd_part}"
-
                 )
 
             else:
-
                 _reply_telegram(f"⚠️ <code>{html.escape(symbol)}</code> is not in your open positions.")
 
         elif cmd == "/positions":
             _reply_telegram(_format_positions_summary(positions))
+
+        elif cmd == "/status":
+            _reply_telegram(_format_status_summary(positions))
+
+        elif cmd in ("/help", "/start"):
+            _reply_telegram(
+                "🤖 <b>JC-TRADING-AI COMMANDS</b>\n\n"
+                "🟢 <b>Track a New Position:</b>\n"
+                "• <code>/buy SOL/USDT 185.50</code> — Auto ATR SL/TP (% PnL)\n"
+                "• <code>/buy SOL/USDT 185.50 5.5</code> — With quantity ($ &amp; ₱ PnL)\n"
+                "• <code>/buy BTC/USDT 94500 92000 99500</code> — Custom SL &amp; TP\n"
+                "• <code>/buy SOL/USDT 185.50 5.5 182.80 190.00</code> — Qty + custom SL/TP\n\n"
+                "🔴 <b>Close or Reduce a Position:</b>\n"
+                "• <code>/sell SOL/USDT</code> — Close full position at live price\n"
+                "• <code>/sell SOL/USDT 190.00</code> — Close full position at exact price\n"
+                "• <code>/sell SOL/USDT 190.00 2.5</code> — Partial sell (locks profit, keeps rest)\n\n"
+                "💼 <b>Portfolio &amp; Help:</b>\n"
+                "• <code>/positions</code> — View live holdings, value &amp; PnL ($ / ₱)\n"
+                "• <code>/help</code> — Show this command cheat sheet\n"
+                "• <code>/status</code> — Check scanner heartbeat, watchlist &amp; auto-trade mode"
+            )
 
     if max_update_id > last_offset:
         _set_last_offset(max_update_id)

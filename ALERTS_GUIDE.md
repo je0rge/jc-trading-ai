@@ -14,7 +14,7 @@ Sent during the 15-minute scan (`:01, :16, :31, :46`) when a crypto pair trigger
 > • **Stop Loss:** `182.80`
 > • **Take Profit:** `190.00`
 > • **R:R Ratio:** `1:1.67`
-> • **Size (1.0% risk = `$10.00`):** `3.7037 SOL` (`$687.04`)
+> • **Size (1.0% risk = `$10.00 / ₱580.00`):** `3.7037 SOL` (`$687.04 / ₱39,848.15`)
 > • **Setup:** 15m bullish EMA 9/21 crossover confirmed with 1.45x volume above 1h EMA 21.
 > 📈 [Open 15m TradingView Chart](https://tradingview.com)
 
@@ -48,8 +48,8 @@ Sent during the 15-minute scan (`:01, :16, :31, :46`) when a crypto pair trigger
 ### D. How the `• Size` Line Is Calculated
 When `ACCOUNT_BALANCE` (e.g., `1000`) and `RISK_PER_TRADE_PCT` (e.g., `1.0`) are configured in `.env` or GitHub Secrets:
 
-* **Standard 1R Calculation:** Computes `Risk USDT = ACCOUNT_BALANCE × (RISK_PER_TRADE_PCT / 100)` and divides by `|Entry - Stop Loss|` so hitting your stop-loss loses only your target risk amount (`$10.00` in the example above).
-* **Spot Balance Cap (`capped`):** If a very tight ATR stop would require buying more than 100% of your `ACCOUNT_BALANCE`, the calculator automatically caps the order at `100%` of your balance and displays the reduced actual dollar risk.
+* **Standard 1R Calculation:** Computes `Risk USDT = ACCOUNT_BALANCE × (RISK_PER_TRADE_PCT / 100)` and divides by `|Entry - Stop Loss|` so hitting your stop-loss loses only your target risk amount (`$10.00 / ₱580.00` in the example above, converted using the live Coins.ph `USDT/PHP` rate).
+* **Spot Balance Cap (`capped`):** If a very tight ATR stop would require buying more than 100% of your `ACCOUNT_BALANCE`, the calculator automatically caps the order at `100%` of your balance and displays the reduced actual dollar and peso risk.
 * **Hidden When Unset or Exiting:** If `ACCOUNT_BALANCE` is not set—or when the alert is a `HOLDING EXIT` / `HOLDING WARNING` for an existing trade—the `• Size` line is omitted automatically.
 
 ---
@@ -103,19 +103,22 @@ Sent automatically every day at **8:00 AM PHT (`00:00 UTC`)** via `jc-trading-ai
 > 📊 **DAILY CRYPTO DIGEST**
 >
 > 💼 **Open Holdings:**
-> 🟢 **SOL/USDT** (`5.5`): `188.20` (+1.46% / `+$14.85` vs `185.50`) | SL `182.80` / TP `190.00`
+> 🟢 **SOL/USDT** (`5.5`): `188.20` (+1.46% / `+$14.85 / +₱861.30` vs `185.50`) | SL `182.80` / TP `190.00`
+> 📦 **Total Portfolio Value:** `$1,035.10 / ₱60,035.80`
+> 💰 **Total Unrealized PnL:** `+$14.85 / +₱861.30`
 >
 > 📌 **Pinned Watchlist:**
-> 🟢 **BTC/USDT**: `95400.0` (+2.15%) | 1h: **BULLISH** | RSI: `61.4` | Vol: `1.25x`
-> 🔴 **ETH/USDT**: `3210.0` (-0.92%) | 1h: **BEARISH** | RSI: `44.8` | Vol: `0.88x`
+> 🟢 **BTC/USDT**: `95,420.00` (+2.15%) | 1h: **BULLISH** | RSI: `58.4` | Vol: `1.28x`
+> 🟢 **ETH/USDT**: `3,310.50` (+1.42%) | 1h: **BULLISH** | RSI: `55.1` | Vol: `1.15x`
+> 🟢 **SOL/USDT**: `188.20` (+3.60%) | 1h: **BULLISH** | RSI: `61.8` | Vol: `1.45x`
 >
 > 🔥 **Top-Volume Movers (24h):**
-> 🟢 **XRP/USDT**: `2.45` (+11.80%) | 1h: **BULLISH** | RSI: `72.1` | Vol: `2.10x`
-> 🔴 **DOGE/USDT**: `0.36` (-6.40%) | 1h: **BEARISH** | RSI: `39.5` | Vol: `1.45x`
+> 🟢 **XRP/USDT**: `2.45` (+11.80%) | 1h: **BULLISH** | RSI: `71.2` | Vol: `2.10x`
+> 🔴 **DOGE/USDT**: `0.38` (-5.40%) | 1h: **BEARISH** | RSI: `39.5` | Vol: `1.65x`
 >
 > 🧠 **AI Takeaways:**
-> • SOL/USDT holding is up +1.46% and approaching take-profit at 190.00.
-> • BTC/USDT maintains a steady 1h uptrend, while XRP/USDT leads volume movers (+11.8%) with overbought 1h RSI.
+> • Your SOL/USDT holding (+1.46%) is trending cleanly toward your 190.00 take-profit target.
+> • XRP/USDT leads 24h momentum (+11.80% on 2.1x volume), though 1h RSI is approaching overbought.
 
 * **Note:** If Gemini is rate-limited at `00:00 UTC`, the digest still delivers all live prices, PnL %, trends, and RSI numbers with a note that the AI summary was temporarily skipped.
 

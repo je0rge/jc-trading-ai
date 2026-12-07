@@ -85,7 +85,7 @@ def test_buy_with_quantity_and_partial_sell(mocker, tmp_path):
     mock_history = mocker.patch("jc_trading_ai.portfolio._append_closed_trade")
     mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
 
-    # 1. Buy 10 SOL at $200.00
+    # 1. Buy 10 SOL at $200.00 ($2,000.00 / ₱116,000.00)
     mock_get.return_value.json.return_value = {
         "result": [
             {
@@ -99,9 +99,9 @@ def test_buy_with_quantity_and_partial_sell(mocker, tmp_path):
     }
     positions = portfolio.sync_telegram_commands()
     assert positions["SOL/USDT"]["qty"] == 10.0
-    assert "$2,000.00" in mock_reply.call_args[0][0]
+    assert "$2,000.00 / ₱116,000.00" in mock_reply.call_args[0][0]
 
-    # 2. Partial sell: sell 4 SOL at $210.00 (+5.0% / +$40.00), leaving 6 SOL open
+    # 2. Partial sell: sell 4 SOL at $210.00 (+5.0% / +$40.00 / +₱2,320.00)
     mock_get.return_value.json.return_value = {
         "result": [
             {
@@ -116,10 +116,10 @@ def test_buy_with_quantity_and_partial_sell(mocker, tmp_path):
     positions = portfolio.sync_telegram_commands()
     assert positions["SOL/USDT"]["qty"] == 6.0
     assert "Partial SELL" in mock_reply.call_args[0][0]
-    assert "+$40.00" in mock_reply.call_args[0][0]
+    assert "+$40.00 / +₱2,320.00" in mock_reply.call_args[0][0]
     assert mock_history.call_args[0][0]["pnl_usd"] == 40.0
 
-    # 3. Full sell of remaining 6 SOL at $220.00 (+10.0% / +$120.00)
+    # 3. Full sell of remaining 6 SOL at $220.00 (+10.0% / +$120.00 / +₱6,960.00)
     mock_get.return_value.json.return_value = {
         "result": [
             {
@@ -133,5 +133,105 @@ def test_buy_with_quantity_and_partial_sell(mocker, tmp_path):
     }
     positions = portfolio.sync_telegram_commands()
     assert positions == {}
-    assert "+$120.00" in mock_reply.call_args[0][0]
+    assert "+$120.00 / +₱6,960.00" in mock_reply.call_args[0][0]
     assert mock_history.call_args[0][0]["pnl_usd"] == 120.0
+
+def test_positions_summary_shows_total_portfolio_value_and_pnl_in_usd_and_php(mocker, tmp_path):
+    mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
+    mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
+    mocker.patch.object(portfolio, "_in_memory_offset", 0)
+
+    portfolio.save_positions(
+        {
+            "SOL/USDT": {
+                "entry_price": 180.0,
+                "qty": 5.0,
+                "stop_loss": 170.0,
+                "take_profit": 200.0,
+            }
+        }
+    )
+
+    # Mock live price of SOL/USDT = 200.0 -> Value = $1,000.00 / ₱58,000.00 | PnL = +$100.00 / +₱5,800.00
+    mocker.patch(
+        "jc_trading_ai.portfolio._fetch_ohlcv_with_fallback",
+        return_value=[[1700000000000, 195.0, 202.0, 194.0, 200.0, 1000.0]],
+    )
+    mock_reply = mocker.patch("jc_trading_ai.portfolio._reply_telegram")
+    mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 301,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/positions",
+                },
+            }
+        ]
+    }
+
+    portfolio.sync_telegram_commands()
+    reply_text = mock_reply.call_args[0][0]
+
+    assert "Total Portfolio Value:</b> <code>$1,000.00 / ₱58,000.00</code>" in reply_text
+    assert "Total Unrealized PnL:</b> <code>+$100.00 / +₱5,800.00</code>" in reply_text
+
+def test_help_command_replies_with_command_cheatsheet(mocker, tmp_path):
+    mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
+    mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
+    mocker.patch.object(portfolio, "_in_memory_offset", 0)
+
+    mock_reply = mocker.patch("jc_trading_ai.portfolio._reply_telegram")
+    mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 401,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/help",
+                },
+            }
+        ]
+    }
+
+    portfolio.sync_telegram_commands()
+    reply_text = mock_reply.call_args[0][0]
+
+    assert "JC-TRADING-AI COMMANDS" in reply_text
+    assert "/buy SOL/USDT 185.50 5.5" in reply_text
+    assert "/sell SOL/USDT 190.00 2.5" in reply_text
+    assert "/positions" in reply_text
+
+def test_status_command_reports_heartbeat_watchlist_and_autotrade_mode(mocker, tmp_path):
+    mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
+    mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
+    mocker.patch.object(portfolio, "_in_memory_offset", 0)
+    mocker.patch.object(settings, "crypto_watchlist", "BTC/USDT,SOL/USDT,SLP/USDT")
+    mocker.patch.object(settings, "auto_trade_enabled", True)
+    mocker.patch.object(settings, "auto_trade_dry_run", True)
+    mocker.patch("jc_trading_ai.portfolio.get_last_heartbeat", return_value=time.time() - 300)
+
+    mock_reply = mocker.patch("jc_trading_ai.portfolio._reply_telegram")
+    mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 501,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/status",
+                },
+            }
+        ]
+    }
+
+    portfolio.sync_telegram_commands()
+    reply_text = mock_reply.call_args[0][0]
+
+    assert "JC-TRADING-AI STATUS" in reply_text
+    assert "Active (<code>5m</code> ago)" in reply_text
+    assert "Enabled (DRY-RUN" in reply_text
+    assert "BTC/USDT, SOL/USDT, SLP/USDT" in reply_text
+

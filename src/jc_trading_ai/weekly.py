@@ -2,7 +2,7 @@ import html
 import time
 import requests
 from jc_trading_ai.config import settings
-from jc_trading_ai.fetchers import _fetch_ohlcv_with_fallback
+from jc_trading_ai.fetchers import _fetch_ohlcv_with_fallback, format_usd_php
 from jc_trading_ai.portfolio import (
     get_last_heartbeat,
     load_closed_trades,
@@ -66,15 +66,11 @@ def generate_weekly_report(days: int = 7) -> str:
         best_asset = html.escape(str(best["asset"]))
         worst_asset = html.escape(str(worst["asset"]))
 
-        best_usd = ""
-        if best.get("pnl_usd") is not None:
-            b_u = float(best["pnl_usd"])
-            best_usd = f" / <code>{'+' if b_u >= 0 else '-'}${abs(b_u):,.2f}</code>"
+        best_usd = f" / <code>{format_usd_php(float(best['pnl_usd']), signed=True)}</code>" if best.get(
+            "pnl_usd") is not None else ""
 
-        worst_usd = ""
-        if worst.get("pnl_usd") is not None:
-            w_u = float(worst["pnl_usd"])
-            worst_usd = f" / <code>{'+' if w_u >= 0 else '-'}${abs(w_u):,.2f}</code>"
+        worst_usd = f" / <code>{format_usd_php(float(worst['pnl_usd']), signed=True)}</code>" if worst.get(
+            "pnl_usd") is not None else ""
 
         summary_lines = [
             f"• <b>Closed Trades:</b> <code>{total}</code> (<code>{len(wins)}W</code> / <code>{total - len(wins)}L</code>)",
@@ -85,9 +81,8 @@ def generate_weekly_report(days: int = 7) -> str:
         usd_trades = [float(t["pnl_usd"]) for t in recent if t.get("pnl_usd") is not None]
         if usd_trades:
             net_usd = sum(usd_trades)
-            net_sign = "+" if net_usd >= 0 else "-"
             summary_lines.append(
-                f"• <b>Net Realized PnL ({len(usd_trades)} sized):</b> <code>{net_sign}${abs(net_usd):,.2f}</code>"
+                f"• <b>Net Realized PnL ({len(usd_trades)} sized):</b> <code>{format_usd_php(net_usd, signed=True)}</code>"
             )
 
         summary_lines.extend(

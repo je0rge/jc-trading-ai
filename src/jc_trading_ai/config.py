@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     auto_trade_dry_run: bool = True
     max_trade_usdt: float = 25.0
     max_open_positions: int = 3
+    usd_php_fallback_rate: float = 58.0
 
     gemini_api_key: str
     gemini_model: str = "gemini-2.5-flash"

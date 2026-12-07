@@ -138,7 +138,10 @@ def test_position_size_calculator_included_when_account_balance_set(mocker):
     )
     msg = notifier.format_alert_message(sig)
 
-    assert "<b>Size (1.0% risk = <code>$10.00</code>):</b> <code>3.3333 SOL</code> (<code>$666.67</code>)" in msg
+    assert (
+               "<b>Size (1.0% risk = <code>$10.00 / ₱580.00</code>):</b> "
+               "<code>3.3333 SOL</code> (<code>$666.67 / ₱38,666.67</code>)"
+           ) in msg
 
 def test_position_size_caps_at_account_balance_when_stop_is_very_tight(mocker):
     mocker.patch.object(settings, "account_balance", 1000.0)
@@ -155,8 +158,10 @@ def test_position_size_caps_at_account_balance_when_stop_is_very_tight(mocker):
         reasoning="Tight volatility breakout.",
     )
     msg = notifier.format_alert_message(sig)
-
-    assert "<code>5.0000 SOL</code> (<code>$1,000.00</code> | Risk <code>$5.00</code>)" in msg
+    assert (
+               "<code>5.0000 SOL</code> (<code>$1,000.00 / ₱58,000.00</code> | "
+               "Risk <code>$5.00 / ₱290.00</code>)"
+           ) in msg
 
 def test_build_tradingview_url_falls_back_to_usd_or_coinbase_for_non_kraken_usdt_pairs(mocker):
     mocker.patch(

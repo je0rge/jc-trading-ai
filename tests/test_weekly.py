@@ -38,6 +38,6 @@ def test_send_weekly_report_summarizes_closed_trades_and_health(mocker):
     assert "Kraken/Bybit feed healthy" in msg
     assert "<code>2</code> (<code>1W</code> / <code>1L</code>)" in msg
     assert "Win Rate:</b> <code>50.0%</code>" in msg
-    assert "Net Realized PnL (2 sized):</b> <code>+$27.50</code>" in msg
-    assert "SOL/USDT</code> (<code>+4.0%</code> / <code>+$40.00</code>)" in msg
+    assert "Net Realized PnL (2 sized):</b> <code>+$27.50 / +₱1,595.00</code>" in msg
+    assert "SOL/USDT</code> (<code>+4.0%</code> / <code>+$40.00 / +₱2,320.00</code>)" in msg
     assert mock_post.call_count == 1

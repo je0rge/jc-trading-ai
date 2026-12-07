@@ -104,31 +104,45 @@ def execute_spot_signal(signal: IntradaySignal) -> dict | None:
         print(f"[Executor] {signal.asset} not available on Coins.ph Spot.")
         return None
 
+    market_info = markets[signal.asset]
+    min_cost = float((market_info.get("limits", {}).get("cost") or {}).get("min") or 5.0)
+    min_amount = float((market_info.get("limits", {}).get("amount") or {}).get("min") or 0.0)
+
     balance = exchange.fetch_balance()
     free_usdt = float(balance.get("USDT", {}).get("free", 0.0))
     order_usdt = calculate_order_usdt(signal, free_usdt)
-    if order_usdt < 5.0:
-        print(f"[Executor] Insufficient free USDT (${free_usdt:.2f}) to place order.")
+    if order_usdt < max(5.0, min_cost):
+        print(f"[Executor] Order ${order_usdt:.2f} below minimum (${max(5.0, min_cost):.2f}) for {signal.asset}.")
         return None
 
     qty = float(exchange.amount_to_precision(signal.asset, order_usdt / signal.entry_price))
+    if qty <= 0 or (min_amount > 0 and qty < min_amount):
+        print(f"[Executor] Computed qty {qty} below minimum amount {min_amount} for {signal.asset}.")
+        return None
+
     buy_order = exchange.create_market_buy_order(signal.asset, qty)
     filled_price = float(buy_order.get("average") or buy_order.get("price") or signal.entry_price)
     filled_qty = float(buy_order.get("filled") or qty)
 
-    # Place resting Take-Profit Limit Sell order on Coins.ph
+    # Fetch actual post-fee wallet balance so the resting TP sell order never fails from taker-fee deduction
+    base_coin = signal.asset.split("/")[0]
+    post_balance = exchange.fetch_balance()
+    actual_free_coins = float(post_balance.get(base_coin, {}).get("free", 0.0))
+    sellable_qty = actual_free_coins if actual_free_coins > 0 else filled_qty
+    sellable_qty = float(exchange.amount_to_precision(signal.asset, sellable_qty))
+
     tp_price = float(exchange.price_to_precision(signal.asset, signal.take_profit))
     tp_order_id = None
-    try:
-        tp_order = exchange.create_limit_sell_order(signal.asset, filled_qty, tp_price)
-        tp_order_id = tp_order.get("id")
-    except Exception as exc:
-        print(f"[Executor Warning] Buy filled, but resting TP limit order failed: {exc}")
+    if sellable_qty > 0:
+        try:
+            tp_order = exchange.create_limit_sell_order(signal.asset, sellable_qty, tp_price)
+            tp_order_id = tp_order.get("id")
+        except Exception as exc:
+            print(f"[Executor Warning] Buy filled, but resting TP limit order failed: {exc}")
 
-    # Record into portfolio tracker so 15m scanner monitors Stop-Loss & 1h trend breakdown
     positions[signal.asset] = {
         "entry_price": filled_price,
-        "qty": filled_qty,
+        "qty": sellable_qty,
         "stop_loss": signal.stop_loss,
         "take_profit": tp_price,
         "tp_order_id": tp_order_id,
@@ -136,8 +150,8 @@ def execute_spot_signal(signal: IntradaySignal) -> dict | None:
         "auto_executed": True,
     }
     save_positions(positions)
-    print(f"[Executor LIVE] Bought {filled_qty} {signal.asset} @ {filled_price} | TP limit @ {tp_price}")
-    return {"mode": "LIVE", "asset": signal.asset, "qty": filled_qty, "entry_price": filled_price}
+    print(f"[Executor LIVE] Bought {sellable_qty} {signal.asset} @ {filled_price} | TP limit @ {tp_price}")
+    return {"mode": "LIVE", "asset": signal.asset, "qty": sellable_qty, "entry_price": filled_price}
 
 def check_coinsph_connection() -> dict:
     """Verifies Coins.ph API credentials, IP whitelist access, free USDT balance, and watchlist pair availability."""
