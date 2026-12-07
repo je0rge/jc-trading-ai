@@ -66,15 +66,37 @@ def generate_weekly_report(days: int = 7) -> str:
         best_asset = html.escape(str(best["asset"]))
         worst_asset = html.escape(str(worst["asset"]))
 
-        lines.extend(
+        best_usd = ""
+        if best.get("pnl_usd") is not None:
+            b_u = float(best["pnl_usd"])
+            best_usd = f" / <code>{'+' if b_u >= 0 else '-'}${abs(b_u):,.2f}</code>"
+
+        worst_usd = ""
+        if worst.get("pnl_usd") is not None:
+            w_u = float(worst["pnl_usd"])
+            worst_usd = f" / <code>{'+' if w_u >= 0 else '-'}${abs(w_u):,.2f}</code>"
+
+        summary_lines = [
+            f"• <b>Closed Trades:</b> <code>{total}</code> (<code>{len(wins)}W</code> / <code>{total - len(wins)}L</code>)",
+            f"• <b>Win Rate:</b> <code>{win_rate:.1f}%</code>",
+            f"• <b>Avg Return / Trade:</b> <code>{avg_sign}{avg_pnl:.2f}%</code>",
+        ]
+
+        usd_trades = [float(t["pnl_usd"]) for t in recent if t.get("pnl_usd") is not None]
+        if usd_trades:
+            net_usd = sum(usd_trades)
+            net_sign = "+" if net_usd >= 0 else "-"
+            summary_lines.append(
+                f"• <b>Net Realized PnL ({len(usd_trades)} sized):</b> <code>{net_sign}${abs(net_usd):,.2f}</code>"
+            )
+
+        summary_lines.extend(
             [
-                f"• <b>Closed Trades:</b> <code>{total}</code> (<code>{len(wins)}W</code> / <code>{total - len(wins)}L</code>)",
-                f"• <b>Win Rate:</b> <code>{win_rate:.1f}%</code>",
-                f"• <b>Avg Return / Trade:</b> <code>{avg_sign}{avg_pnl:.2f}%</code>",
-                f"• <b>Best Trade:</b> <code>{best_asset}</code> (<code>{best_sign}{best['pnl_pct']}%</code>)",
-                f"• <b>Worst Trade:</b> <code>{worst_asset}</code> (<code>{worst_sign}{worst['pnl_pct']}%</code>)",
+                f"• <b>Best Trade:</b> <code>{best_asset}</code> (<code>{best_sign}{best['pnl_pct']}%</code>{best_usd})",
+                f"• <b>Worst Trade:</b> <code>{worst_asset}</code> (<code>{worst_sign}{worst['pnl_pct']}%</code>{worst_usd})",
             ]
         )
+        lines.extend(summary_lines)
 
     return "\n".join(lines)
 

@@ -47,12 +47,12 @@ def collect_market_snapshots() -> list[dict]:
     return snapshots
 
 def collect_holdings_snapshots(positions: dict[str, dict], market_lookup: dict[str, dict]) -> list[dict]:
-    """Calculates live price and unrealized PnL % for every open holding."""
     holdings_data: list[dict] = []
     for sym, pos in positions.items():
         entry = float(pos["entry_price"])
         sl = float(pos["stop_loss"])
         tp = float(pos["take_profit"])
+        qty = float(pos["qty"]) if pos.get("qty") is not None else None
 
         curr_price = None
         if sym in market_lookup:
@@ -64,17 +64,17 @@ def collect_holdings_snapshots(positions: dict[str, dict], market_lookup: dict[s
             except Exception as exc:
                 print(f"[Digest Holding Price Error] {sym}: {exc}")
 
-        if curr_price is not None and entry > 0:
-            pnl_pct = round(((curr_price - entry) / entry) * 100.0, 2)
-        else:
-            pnl_pct = None
+        pnl_pct = round(((curr_price - entry) / entry) * 100.0, 2) if (curr_price is not None and entry > 0) else None
+        pnl_usd = round((curr_price - entry) * qty, 2) if (curr_price is not None and qty is not None) else None
 
         holdings_data.append(
             {
                 "asset": sym,
+                "qty": qty,
                 "entry_price": entry,
                 "current_price": curr_price,
                 "unrealized_pnl_pct": pnl_pct,
+                "unrealized_pnl_usd": pnl_usd,
                 "stop_loss": sl,
                 "take_profit": tp,
             }
@@ -93,17 +93,25 @@ def _format_snapshot_line(s: dict) -> str:
 
 def _format_holding_line(h: dict) -> str:
     asset = html.escape(str(h["asset"]))
+    qty_str = f" (<code>{h['qty']:g}</code>)" if h.get("qty") is not None else ""
     if h["current_price"] is None or h["unrealized_pnl_pct"] is None:
         return (
-            f"⚪ <b>{asset}</b>: Entry <code>{h['entry_price']}</code> (Price unavailable) | "
+            f"⚪ <b>{asset}</b>{qty_str}: Entry <code>{h['entry_price']}</code> (Price unavailable) | "
             f"SL <code>{h['stop_loss']}</code> / TP <code>{h['take_profit']}</code>"
         )
 
     pnl = h["unrealized_pnl_pct"]
     arrow = "🟢" if pnl >= 0 else "🔴"
     sign = "+" if pnl >= 0 else ""
+    usd_str = ""
+    if h.get("unrealized_pnl_usd") is not None:
+        u = float(h["unrealized_pnl_usd"])
+        u_sign = "+" if u >= 0 else "-"
+        usd_str = f" / <code>{u_sign}${abs(u):,.2f}</code>"
+
     return (
-        f"{arrow} <b>{asset}</b>: <code>{h['current_price']}</code> ({sign}{pnl}% vs <code>{h['entry_price']}</code>) | "
+        f"{arrow} <b>{asset}</b>{qty_str}: <code>{h['current_price']}</code> "
+        f"({sign}{pnl}%{usd_str} vs <code>{h['entry_price']}</code>) | "
         f"SL <code>{h['stop_loss']}</code> / TP <code>{h['take_profit']}</code>"
     )
 

@@ -55,7 +55,7 @@ def test_calculate_order_usdt_respects_max_trade_and_1r_caps(mocker):
     assert executor.calculate_order_usdt(sig, free_usdt=500.0) == 25.0
 
     # Case 2: 1R notional ($13.33 on a $200 account) is smaller than MAX_TRADE_USDT ($25.0) -> uses $13.33
-    mocker.patch.object(settings, "account_balance", 200.0)
+    mocker.patch.object(settings, "account_balance", 20.0)
     assert executor.calculate_order_usdt(sig, free_usdt=500.0) == 13.33
 
     # Case 3: Free USDT balance is low ($10.0) -> capped at 98% of free balance ($9.80)

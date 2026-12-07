@@ -82,10 +82,13 @@ Message your bot directly in Telegram anytime to manage your open holdings. Comm
 
 | Command | Example | Description |
 | :--- | :--- | :--- |
-| `/buy <PAIR> <ENTRY>` | `/buy SOL/USDT 185.50` | Tracks an open long position and automatically sets `1.5x ATR` stop-loss and `2.5x ATR` take-profit levels. |
-| `/buy <PAIR> <ENTRY> <SL> <TP>` | `/buy BTC/USDT 94500 92000 99500` | Tracks an open long position with your exact custom stop-loss and take-profit prices. |
-| `/positions` | `/positions` | Replies with all currently tracked positions, live prices, unrealized PnL %, and SL/TP levels. |
-| `/sell <PAIR> [EXIT_PRICE]` | `/sell SOL/USDT 190.00` | Closes the position (using your exact `EXIT_PRICE` or live market price if omitted), logs realized PnL % to history, and stops exit monitoring. |
+| `/buy <PAIR> <ENTRY>` | `/buy SOL/USDT 185.50` | Tracks an open long position (percentage PnL only) with automatic `1.5x ATR` stop-loss and `2.5x ATR` take-profit levels. |
+| `/buy <PAIR> <ENTRY> <QTY>` | `/buy SOL/USDT 185.50 5.5` | Tracks an open position with exact coin quantity (`5.5 SOL`) for live dollar (`$`) PnL tracking and auto ATR SL/TP. |
+| `/buy <PAIR> <ENTRY> <SL> <TP>` | `/buy BTC/USDT 94500 92000 99500` | Tracks an open position (percentage PnL only) with custom stop-loss and take-profit prices. |
+| `/buy <PAIR> <ENTRY> <QTY> <SL> <TP>` | `/buy SOL/USDT 185.50 5.5 182.80 190.00` | Tracks an open position with exact coin quantity and custom SL/TP prices. |
+| `/positions` | `/positions` | Replies with all open positions, live prices, unrealized `%` and `$` PnL, total portfolio unrealized PnL, and SL/TP levels. |
+| `/sell <PAIR> [EXIT_PRICE]` | `/sell SOL/USDT 190.00` | Closes the entire position (using `EXIT_PRICE` or live price if omitted), logs `%` and `$` realized PnL, and stops exit monitoring. |
+| `/sell <PAIR> <EXIT_PRICE> <QTY>` | `/sell SOL/USDT 190.00 2.5` | **Partial sell:** Locks in realized `%` and `$` PnL on `2.5 SOL` while keeping the remaining `3.0 SOL` open and monitored. |
 
 ### How Position Exit Alerts Work
 While a pair is tracked in your open holdings:

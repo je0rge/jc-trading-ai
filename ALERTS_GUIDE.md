@@ -103,7 +103,7 @@ Sent automatically every day at **8:00 AM PHT (`00:00 UTC`)** via `jc-trading-ai
 > 📊 **DAILY CRYPTO DIGEST**
 >
 > 💼 **Open Holdings:**
-> 🟢 **SOL/USDT**: `188.20` (+1.46% vs `185.50`) | SL `182.80` / TP `190.00`
+> 🟢 **SOL/USDT** (`5.5`): `188.20` (+1.46% / `+$14.85` vs `185.50`) | SL `182.80` / TP `190.00`
 >
 > 📌 **Pinned Watchlist:**
 > 🟢 **BTC/USDT**: `95400.0` (+2.15%) | 1h: **BULLISH** | RSI: `61.4` | Vol: `1.25x`
@@ -136,9 +136,11 @@ Sent automatically every **Sunday at 8:00 PM PHT (`12:00 UTC`)** via `jc-trading
 > • **Closed Trades:** `4` (`3W` / `1L`)
 > • **Win Rate:** `75.0%`
 > • **Avg Return / Trade:** `+1.85%`
-> • **Best Trade:** `SOL/USDT` (`+4.10%`)
-> • **Worst Trade:** `ETH/USDT` (`-1.45%`)
+> • **Net Realized PnL (4 sized):** `+$68.40`
+> • **Best Trade:** `SOL/USDT` (`+4.10%` / `+$41.00`)
+> • **Worst Trade:** `ETH/USDT` (`-1.45%` / `-$14.50`)
 
+* **Note on Dollar PnL:** The **Net Realized PnL** line and dollar figures next to Best/Worst Trade appear automatically whenever you log your `/buy` trades with a coin quantity (e.g., `/buy SOL/USDT 185.50 5.5`).
 * **What to watch:** If **Scanner** ever says `⚠️ Delayed`, check your GitHub Actions tab to ensure scheduled workflows haven't been paused after 60 days of repository inactivity.
 
 ---
@@ -149,10 +151,11 @@ Replies sent after you message `/buy`, `/sell`, or `/positions` to your bot in T
 
 | Command Sent | Bot Reply | Meaning |
 | :--- | :--- | :--- |
-| `/buy SOL/USDT 185.50` | `✅ Tracked BUY: SOL/USDT` (with auto ATR SL/TP) | Position saved to Upstash Redis; exit monitoring is now active. |
-| `/sell SOL/USDT` or `/sell SOL/USDT 190.00` | `🗑️ Closed Position: SOL/USDT` (with Entry → Exit and Realized PnL %) | Position removed from tracking and logged to your 7-day weekly report history. |
-| `/positions` | `💼 OPEN POSITIONS` (or `📭 Open Positions: None`) | Lists every active holding, current live price, unrealized PnL %, and SL/TP levels. |
-| Invalid format | `⚠️ Usage: /buy BTC/USDT 95000 ...` | Command syntax had a typo; re-send with the pair and numeric entry price. |
+| `/buy SOL/USDT 185.50` or `/buy SOL/USDT 185.50 5.5` | `✅ Tracked BUY: SOL/USDT` (with optional quantity, USDT value, and auto ATR SL/TP) | Position saved to Upstash Redis; exit monitoring is now active. |
+| `/sell SOL/USDT` or `/sell SOL/USDT 190.00` | `🗑️ Closed Position: SOL/USDT` (with Entry → Exit and `%` / `$` Realized PnL) | Full position removed from tracking and logged to your 7-day weekly report history. |
+| `/sell SOL/USDT 190.00 2.5` | `✂️ Partial SELL: SOL/USDT` (with Remaining qty and `%` / `$` Realized PnL) | Locks in profit on the sold portion while keeping the remaining balance tracked. |
+| `/positions` | `💼 OPEN POSITIONS` (with per-coin `%` / `$` PnL and `💰 Total Unrealized PnL`) | Lists every active holding, live price, unrealized PnL, and SL/TP levels. |
+| Invalid format | `⚠️ Usage: /buy BTC/USDT 95000 or /buy BTC/USDT 95000 0.05` | Command syntax had a typo; re-send with the pair and numeric entry price. |
 
 ---
 

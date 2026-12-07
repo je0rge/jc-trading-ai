@@ -74,3 +74,64 @@ def test_evaluate_open_positions_triggers_take_profit_sell_signal(mocker):
     assert signals[0].asset == "SOL/USDT"
     assert signals[0].action == "SELL"
     assert "Take-profit" in signals[0].reasoning
+
+def test_buy_with_quantity_and_partial_sell(mocker, tmp_path):
+    mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
+    mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
+    mocker.patch.object(portfolio, "_in_memory_offset", 0)
+    mocker.patch.object(portfolio, "_compute_default_levels", return_value=(180.0, 220.0))
+
+    mock_reply = mocker.patch("jc_trading_ai.portfolio._reply_telegram")
+    mock_history = mocker.patch("jc_trading_ai.portfolio._append_closed_trade")
+    mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
+
+    # 1. Buy 10 SOL at $200.00
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 201,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/buy SOL/USDT 200 10",
+                },
+            }
+        ]
+    }
+    positions = portfolio.sync_telegram_commands()
+    assert positions["SOL/USDT"]["qty"] == 10.0
+    assert "$2,000.00" in mock_reply.call_args[0][0]
+
+    # 2. Partial sell: sell 4 SOL at $210.00 (+5.0% / +$40.00), leaving 6 SOL open
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 202,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/sell SOL/USDT 210 4",
+                },
+            }
+        ]
+    }
+    positions = portfolio.sync_telegram_commands()
+    assert positions["SOL/USDT"]["qty"] == 6.0
+    assert "Partial SELL" in mock_reply.call_args[0][0]
+    assert "+$40.00" in mock_reply.call_args[0][0]
+    assert mock_history.call_args[0][0]["pnl_usd"] == 40.0
+
+    # 3. Full sell of remaining 6 SOL at $220.00 (+10.0% / +$120.00)
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 203,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/sell SOL/USDT 220",
+                },
+            }
+        ]
+    }
+    positions = portfolio.sync_telegram_commands()
+    assert positions == {}
+    assert "+$120.00" in mock_reply.call_args[0][0]
+    assert mock_history.call_args[0][0]["pnl_usd"] == 120.0

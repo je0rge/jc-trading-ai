@@ -11,8 +11,22 @@ def test_send_weekly_report_summarizes_closed_trades_and_health(mocker):
     mocker.patch(
         "jc_trading_ai.weekly.load_closed_trades",
         return_value=[
-            {"asset": "SOL/USDT", "entry_price": 150.0, "exit_price": 156.0, "pnl_pct": 4.0, "closed_at": now - 86400},
-            {"asset": "ETH/USDT", "entry_price": 3200.0, "exit_price": 3136.0, "pnl_pct": -2.0, "closed_at": now - 172800},
+            {
+                "asset": "SOL/USDT",
+                "entry_price": 150.0,
+                "exit_price": 156.0,
+                "pnl_pct": 4.0,
+                "pnl_usd": 40.0,
+                "closed_at": now - 86400,
+            },
+            {
+                "asset": "ETH/USDT",
+                "entry_price": 3200.0,
+                "exit_price": 3136.0,
+                "pnl_pct": -2.0,
+                "pnl_usd": -12.5,
+                "closed_at": now - 172800,
+            },
         ],
     )
     mock_post = mocker.patch("jc_trading_ai.weekly.requests.post")
@@ -24,5 +38,6 @@ def test_send_weekly_report_summarizes_closed_trades_and_health(mocker):
     assert "Kraken/Bybit feed healthy" in msg
     assert "<code>2</code> (<code>1W</code> / <code>1L</code>)" in msg
     assert "Win Rate:</b> <code>50.0%</code>" in msg
-    assert "SOL/USDT</code> (<code>+4.0%</code>)" in msg
+    assert "Net Realized PnL (2 sized):</b> <code>+$27.50</code>" in msg
+    assert "SOL/USDT</code> (<code>+4.0%</code> / <code>+$40.00</code>)" in msg
     assert mock_post.call_count == 1

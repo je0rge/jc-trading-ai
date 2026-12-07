@@ -152,27 +152,50 @@ def _compute_default_levels(symbol: str, entry: float) -> tuple[float, float]:
 
 def _format_positions_summary(positions: dict[str, dict]) -> str:
     if not positions:
-        return "📭 <b>Open Positions:</b> None\nSend <code>/buy BTC/USDT 95000</code> to track a position."
+        return "📭 <b>Open Positions:</b> None\nSend <code>/buy BTC/USDT 95000</code> or <code>/buy BTC/USDT 95000 0.05</code> to track a position."
 
     lines = ["💼 <b>OPEN POSITIONS</b>\n"]
+    total_unrealized_usd = 0.0
+    has_any_qty = False
+
     for sym, pos in positions.items():
         safe_sym = html.escape(sym)
         entry = float(pos["entry_price"])
+        qty = float(pos["qty"]) if pos.get("qty") is not None else None
+        qty_label = f" (<code>{qty:g}</code>)" if qty is not None else ""
+
         try:
             ohlcv = _fetch_ohlcv_with_fallback(sym, timeframe="15m", limit=5)
             curr_price = float(ohlcv[-1][4])
             pnl_pct = ((curr_price - entry) / entry) * 100.0
             sign = "+" if pnl_pct >= 0 else ""
             icon = "🟢" if pnl_pct >= 0 else "🔴"
+
+            usd_str = ""
+            if qty is not None:
+                pnl_usd = (curr_price - entry) * qty
+                total_unrealized_usd += pnl_usd
+                has_any_qty = True
+                usd_sign = "+" if pnl_usd >= 0 else "-"
+                usd_str = f" / <code>{usd_sign}${abs(pnl_usd):,.2f}</code>"
+
             lines.append(
-                f"{icon} <b>{safe_sym}</b> | Entry: <code>{entry}</code> | Now: <code>{curr_price}</code> ({sign}{pnl_pct:.2f}%)\n"
+                f"{icon} <b>{safe_sym}</b>{qty_label} | Entry: <code>{entry}</code> | Now: <code>{curr_price}</code> "
+                f"(<code>{sign}{pnl_pct:.2f}%</code>{usd_str})\n"
                 f"   SL: <code>{pos['stop_loss']}</code> | TP: <code>{pos['take_profit']}</code>"
             )
         except Exception:
             lines.append(
-                f"⚪ <b>{safe_sym}</b> | Entry: <code>{entry}</code> | SL: <code>{pos['stop_loss']}</code> | TP: <code>{pos['take_profit']}</code>"
+                f"⚪ <b>{safe_sym}</b>{qty_label} | Entry: <code>{entry}</code> | "
+                f"SL: <code>{pos['stop_loss']}</code> | TP: <code>{pos['take_profit']}</code>"
             )
+
+    if has_any_qty:
+        tot_sign = "+" if total_unrealized_usd >= 0 else "-"
+        lines.append(f"\n💰 <b>Total Unrealized PnL:</b> <code>{tot_sign}${abs(total_unrealized_usd):,.2f}</code>")
+
     return "\n".join(lines)
+
 
 def sync_telegram_commands() -> dict[str, dict]:
     """Polls Telegram getUpdates for /buy, /sell, and /positions commands."""
@@ -216,65 +239,175 @@ def sync_telegram_commands() -> dict[str, dict]:
                 symbol = f"{symbol}/USDT"
             try:
                 entry = float(parts[2])
-                if len(parts) >= 5:
+                qty = None
+                if len(parts) == 4:
+                    # /buy BTC/USDT 95000 0.05
+                    qty = float(parts[3])
+                    sl, tp = _compute_default_levels(symbol, entry)
+                elif len(parts) == 5:
+                    # Legacy 4-arg format without qty: /buy BTC/USDT 95000 92000 99000
                     sl, tp = float(parts[3]), float(parts[4])
+                elif len(parts) >= 6:
+                    # Full format with qty: /buy BTC/USDT 95000 0.05 92000 99000
+                    qty = float(parts[3])
+                    sl, tp = float(parts[4]), float(parts[5])
                 else:
                     sl, tp = _compute_default_levels(symbol, entry)
 
                 positions[symbol] = {
                     "entry_price": entry,
+                    "qty": qty,
                     "stop_loss": sl,
                     "take_profit": tp,
                     "opened_at": time.time(),
                 }
                 changed = True
+                safe_sym = html.escape(symbol)
+                qty_line = f"• <b>Quantity:</b> <code>{qty:g}</code> (<code>${entry * qty:,.2f}</code>)\n" if qty else ""
                 _reply_telegram(
-                    f"✅ *Tracked BUY: {symbol}*\n"
-                    f"• *Entry:* `{entry}`\n"
-                    f"• *Stop Loss:* `{sl}`\n"
-                    f"• *Take Profit:* `{tp}`"
+                    f"✅ <b>Tracked BUY: {safe_sym}</b>\n"
+                    f"• <b>Entry:</b> <code>{entry}</code>\n"
+                    f"{qty_line}"
+                    f"• <b>Stop Loss:</b> <code>{sl}</code>\n"
+                    f"• <b>Take Profit:</b> <code>{tp}</code>"
                 )
             except ValueError:
-                _reply_telegram("⚠️ Usage: `/buy BTC/USDT 95000` or `/buy BTC/USDT 95000 92500 99000`")
+                _reply_telegram(
+                    "⚠️ Usage: <code>/buy BTC/USDT 95000</code> or <code>/buy BTC/USDT 95000 0.05</code>"
+                )
+
 
         elif cmd == "/sell" and len(parts) >= 2:
+
             symbol = parts[1].upper()
+
             if "/" not in symbol:
                 symbol = f"{symbol}/USDT"
+
             if symbol in positions:
-                pos = positions.pop(symbol)
-                changed = True
+
+                pos = positions[symbol]
+
                 entry = float(pos["entry_price"])
+
+                held_qty = float(pos["qty"]) if pos.get("qty") is not None else None
+
                 exit_price = None
+
+                sell_qty = None
+
                 if len(parts) >= 3:
+
                     try:
+
                         exit_price = float(parts[2])
+
                     except ValueError:
+
                         pass
-                if exit_price is None:
+
+                if len(parts) >= 4:
+
                     try:
+
+                        sell_qty = float(parts[3])
+
+                    except ValueError:
+
+                        pass
+
+                if exit_price is None:
+
+                    try:
+
                         ohlcv = _fetch_ohlcv_with_fallback(symbol, timeframe="15m", limit=3)
+
                         exit_price = float(ohlcv[-1][4])
+
                     except Exception:
+
                         exit_price = entry
+
                 pnl_pct = round(((exit_price - entry) / entry) * 100.0, 2)
+
                 sign = "+" if pnl_pct >= 0 else ""
+
+                # Determine full vs. partial sell
+
+                is_partial = (
+
+                        held_qty is not None
+
+                        and sell_qty is not None
+
+                        and 0 < sell_qty < held_qty
+
+                )
+
+                closed_qty = sell_qty if is_partial else held_qty
+
+                pnl_usd = round((exit_price - entry) * closed_qty, 2) if closed_qty is not None else None
+
+                if is_partial:
+
+                    remaining = round(held_qty - sell_qty, 8)
+
+                    pos["qty"] = remaining
+
+                    positions[symbol] = pos
+
+                    header = f"✂️ <b>Partial SELL: {html.escape(symbol)}</b> (Remaining: <code>{remaining:g}</code>)"
+
+                else:
+
+                    positions.pop(symbol)
+
+                    header = f"🗑️ <b>Closed Position: {html.escape(symbol)}</b>"
+
+                changed = True
+
                 _append_closed_trade(
+
                     {
+
                         "asset": symbol,
+
                         "entry_price": entry,
+
                         "exit_price": exit_price,
+
+                        "qty": closed_qty,
+
                         "pnl_pct": pnl_pct,
+
+                        "pnl_usd": pnl_usd,
+
                         "closed_at": time.time(),
+
                     }
+
                 )
+
+                usd_part = ""
+
+                if pnl_usd is not None:
+                    usd_sign = "+" if pnl_usd >= 0 else "-"
+
+                    usd_part = f" (<code>{usd_sign}${abs(pnl_usd):,.2f}</code>)"
+
                 _reply_telegram(
-                    f"🗑️ *Closed Position: {symbol}*\n"
-                    f"• *Entry:* `{entry}` → *Exit:* `{exit_price}`\n"
-                    f"• *Realized PnL:* `{sign}{pnl_pct}%`"
+
+                    f"{header}\n"
+
+                    f"• <b>Entry:</b> <code>{entry}</code> → <b>Exit:</b> <code>{exit_price}</code>\n"
+
+                    f"• <b>Realized PnL:</b> <code>{sign}{pnl_pct}%</code>{usd_part}"
+
                 )
+
             else:
-                _reply_telegram(f"⚠️ `{symbol}` is not in your open positions.")
+
+                _reply_telegram(f"⚠️ <code>{html.escape(symbol)}</code> is not in your open positions.")
 
         elif cmd == "/positions":
             _reply_telegram(_format_positions_summary(positions))
