@@ -93,9 +93,10 @@ def execute_spot_signal(signal: IntradaySignal) -> dict | None:
         return None
 
     if settings.auto_trade_dry_run:
-        order_usdt = round(settings.max_trade_usdt, 2)
+        order_usdt = calculate_order_usdt(signal, settings.max_trade_usdt * 2)
         qty = round(order_usdt / signal.entry_price, 6)
-        print(f"[Executor DRY-RUN] Would BUY {qty} {signal.asset} (~${order_usdt}) | SL={signal.stop_loss} TP={signal.take_profit}")
+        print(
+            f"[Executor DRY-RUN] Would BUY {qty} {signal.asset} (~${order_usdt}) | SL={signal.stop_loss} TP={signal.take_profit}")
         return {"mode": "DRY_RUN", "asset": signal.asset, "qty": qty, "usdt": order_usdt}
 
     exchange = _get_coinsph_client()
@@ -128,7 +129,7 @@ def execute_spot_signal(signal: IntradaySignal) -> dict | None:
     base_coin = signal.asset.split("/")[0]
     post_balance = exchange.fetch_balance()
     actual_free_coins = float(post_balance.get(base_coin, {}).get("free", 0.0))
-    sellable_qty = actual_free_coins if actual_free_coins > 0 else filled_qty
+    sellable_qty = min(actual_free_coins, filled_qty) if actual_free_coins > 0 else filled_qty
     sellable_qty = float(exchange.amount_to_precision(signal.asset, sellable_qty))
 
     tp_price = float(exchange.price_to_precision(signal.asset, signal.take_profit))

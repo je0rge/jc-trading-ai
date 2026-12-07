@@ -43,4 +43,10 @@ jobs:
           CRYPTO_WATCHLIST: ${{ secrets.CRYPTO_WATCHLIST || 'BTC/USDT,ETH/USDT,SOL/USDT' }}
           ACCOUNT_BALANCE: ${{ secrets.ACCOUNT_BALANCE }}
           RISK_PER_TRADE_PCT: ${{ secrets.RISK_PER_TRADE_PCT || '1.0' }}
+          COINSPH_API_KEY: ${{ secrets.COINSPH_API_KEY }}
+          COINSPH_API_SECRET: ${{ secrets.COINSPH_API_SECRET }}
+          AUTO_TRADE_ENABLED: ${{ secrets.AUTO_TRADE_ENABLED || 'false' }}
+          AUTO_TRADE_DRY_RUN: ${{ secrets.AUTO_TRADE_DRY_RUN || 'true' }}
+          MAX_TRADE_USDT: ${{ secrets.MAX_TRADE_USDT || '10.0' }}
+          MAX_OPEN_POSITIONS: ${{ secrets.MAX_OPEN_POSITIONS || '3' }}
         run: jc-trading-ai --once
