@@ -1,0 +1,32 @@
+name: Check Coins.ph Connection
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check-coinsph:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install jc-trading-ai
+        run: pip install -e .
+
+      - name: Run Coins.ph API check
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COINSPH_API_KEY: ${{ secrets.COINSPH_API_KEY }}
+          COINSPH_API_SECRET: ${{ secrets.COINSPH_API_SECRET }}
+          CRYPTO_WATCHLIST: ${{ secrets.CRYPTO_WATCHLIST || 'BTC/USDT,ETH/USDT,SOL/USDT,SLP/USDT' }}
+          AUTO_TRADE_ENABLED: ${{ secrets.AUTO_TRADE_ENABLED || 'false' }}
+          AUTO_TRADE_DRY_RUN: ${{ secrets.AUTO_TRADE_DRY_RUN || 'true' }}
+          MAX_TRADE_USDT: ${{ secrets.MAX_TRADE_USDT || '10.0' }}
+        run: jc-trading-ai check-coinsph
