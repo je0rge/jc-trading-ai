@@ -195,3 +195,49 @@ def test_check_coinsph_connection_reports_balances_and_supported_pairs(mocker):
     assert result["balances"] == {"USDT": 125.5, "SOL": 0.5}
     assert result["supported_pairs"] == ["BTC/USDT", "ETH/USDT"]
     assert result["unsupported_pairs"] == ["SLP/USDT"]
+
+def test_sync_filled_tp_orders_closes_filled_position_and_logs_pnl(mocker):
+    mocker.patch.object(settings, "auto_trade_enabled", True)
+    mocker.patch.object(settings, "auto_trade_dry_run", False)
+
+    positions = {
+        "SOL/USDT": {
+            "entry_price": 200.0,
+            "qty": 0.125,
+            "stop_loss": 197.0,
+            "take_profit": 205.0,
+            "tp_order_id": "tp-filled-999",
+            "opened_at": 1700000000.0,
+            "auto_executed": True,
+        },
+        "ETH/USDT": {
+            "entry_price": 3000.0,
+            "qty": 0.01,
+            "stop_loss": 2950.0,
+            "take_profit": 3100.0,
+            "tp_order_id": "tp-open-888",
+            "opened_at": 1700000000.0,
+            "auto_executed": True,
+        },
+    }
+    mocker.patch("jc_trading_ai.executor.load_positions", return_value=positions)
+    mock_save = mocker.patch("jc_trading_ai.executor.save_positions")
+    mock_append_history = mocker.patch("jc_trading_ai.executor._append_closed_trade")
+
+    mock_exchange = MagicMock()
+    mock_exchange.fetch_order.side_effect = [
+        {"id": "tp-filled-999", "status": "closed", "average": 205.0, "filled": 0.125},
+        {"id": "tp-open-888", "status": "open", "filled": 0.0},
+    ]
+    mocker.patch("jc_trading_ai.executor._get_coinsph_client", return_value=mock_exchange)
+
+    events = executor.sync_filled_tp_orders()
+
+    assert len(events) == 1
+    assert events[0]["asset"] == "SOL/USDT"
+    assert events[0]["pnl_pct"] == 2.5
+    assert events[0]["pnl_usd"] == 0.62
+    assert "SOL/USDT" not in positions
+    assert "ETH/USDT" in positions
+    assert mock_append_history.call_count == 1
+    assert mock_save.call_count == 1

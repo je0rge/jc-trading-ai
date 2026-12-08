@@ -238,6 +238,16 @@ def _format_status_summary(positions: dict[str, dict]) -> str:
 
 def sync_telegram_commands() -> dict[str, dict]:
     """Polls Telegram getUpdates for /buy, /sell, and /positions commands."""
+    from jc_trading_ai.executor import sync_filled_tp_orders
+    for tp_fill in sync_filled_tp_orders():
+        pnl_usd = tp_fill.get("pnl_usd")
+        usd_part = f" (<code>{format_usd_php(pnl_usd, signed=True)}</code>)" if pnl_usd is not None else ""
+        sign = "+" if tp_fill["pnl_pct"] >= 0 else ""
+        _reply_telegram(
+            f"🎯 <b>Coins.ph Take-Profit Filled: {html.escape(tp_fill['asset'])}</b>\n"
+            f"• <b>Entry:</b> <code>{tp_fill['entry_price']}</code> → <b>Exit:</b> <code>{tp_fill['exit_price']}</code>\n"
+            f"• <b>Realized PnL:</b> <code>{sign}{tp_fill['pnl_pct']}%</code>{usd_part}"
+        )
     positions = load_positions()
     last_offset = _get_last_offset()
     url = "https://" + "api.telegram.org" + "/bot" + settings.telegram_bot_token + "/getUpdates"

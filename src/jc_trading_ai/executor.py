@@ -29,6 +29,73 @@ def calculate_order_usdt(signal: IntradaySignal, free_usdt: float) -> float:
 
     return round(min(target_usdt, free_usdt * 0.98), 2)
 
+def sync_filled_tp_orders() -> list[dict]:
+    """Checks resting TP limit orders on Coins.ph; logs realized PnL and closes filled positions."""
+    if not settings.auto_trade_enabled or settings.auto_trade_dry_run:
+        return []
+
+    positions = load_positions()
+    if not positions:
+        return []
+
+    exchange = None
+    closed_events: list[dict] = []
+    changed = False
+
+    for symbol, pos in list(positions.items()):
+        if not pos.get("auto_executed") or pos.get("dry_run"):
+            continue
+        tp_order_id = pos.get("tp_order_id")
+        if not tp_order_id:
+            continue
+
+        if exchange is None:
+            exchange = _get_coinsph_client()
+
+        try:
+            order = exchange.fetch_order(tp_order_id, symbol)
+        except Exception as exc:
+            print(f"[Executor Warning] Could not fetch TP order {tp_order_id} for {symbol}: {exc}")
+            continue
+
+        status = str(order.get("status") or "").lower()
+        if status == "closed":
+            entry = float(pos["entry_price"])
+            qty = float(order.get("filled") or pos.get("qty") or 0.0)
+            exit_price = float(order.get("average") or order.get("price") or pos["take_profit"])
+            pnl_pct = round(((exit_price - entry) / entry) * 100.0, 2) if entry > 0 else 0.0
+            pnl_usd = round((exit_price - entry) * qty, 2) if qty > 0 else None
+
+            _append_closed_trade(
+                {
+                    "asset": symbol,
+                    "entry_price": entry,
+                    "exit_price": exit_price,
+                    "qty": qty if qty > 0 else None,
+                    "pnl_pct": pnl_pct,
+                    "pnl_usd": pnl_usd,
+                    "closed_at": time.time(),
+                }
+            )
+            positions.pop(symbol, None)
+            changed = True
+            closed_events.append(
+                {
+                    "asset": symbol,
+                    "entry_price": entry,
+                    "exit_price": exit_price,
+                    "qty": qty,
+                    "pnl_pct": pnl_pct,
+                    "pnl_usd": pnl_usd,
+                }
+            )
+            print(f"[Executor TP FILLED] {symbol} closed @ {exit_price} (+{pnl_pct}%)")
+
+    if changed:
+        save_positions(positions)
+
+    return closed_events
+
 def execute_spot_exit(signal: IntradaySignal) -> dict | None:
     """Cancels resting TP limit order and market-sells remaining coins on HOLDING EXIT."""
     positions = load_positions()

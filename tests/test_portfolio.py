@@ -275,3 +275,33 @@ def test_positions_summary_displays_dry_run_badge_for_paper_trades(mocker, tmp_p
     reply_text = mock_reply.call_args[0][0]
 
     assert "<b>ETH/USDT</b> (<code>0.002667</code>) <code>[DRY-RUN]</code>" in reply_text
+
+def test_sync_telegram_commands_notifies_on_filled_coinsph_tp_order(mocker, tmp_path):
+    mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
+    mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
+    mocker.patch.object(portfolio, "_in_memory_offset", 0)
+
+    mocker.patch(
+        "jc_trading_ai.executor.sync_filled_tp_orders",
+        return_value=[
+            {
+                "asset": "SOL/USDT",
+                "entry_price": 200.0,
+                "exit_price": 205.0,
+                "qty": 0.125,
+                "pnl_pct": 2.5,
+                "pnl_usd": 0.62,
+            }
+        ],
+    )
+    mock_reply = mocker.patch("jc_trading_ai.portfolio._reply_telegram")
+    mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
+    mock_get.return_value.json.return_value = {"result": []}
+
+    portfolio.sync_telegram_commands()
+
+    assert mock_reply.call_count == 1
+    reply_text = mock_reply.call_args[0][0]
+    assert "Coins.ph Take-Profit Filled: SOL/USDT" in reply_text
+    assert "+2.5%" in reply_text
+    assert "+$0.62 / +₱35.96" in reply_text
