@@ -241,3 +241,46 @@ def test_sync_filled_tp_orders_closes_filled_position_and_logs_pnl(mocker):
     assert "ETH/USDT" in positions
     assert mock_append_history.call_count == 1
     assert mock_save.call_count == 1
+
+def test_executor_live_stop_loss_exit_caps_sell_at_tracked_qty(mocker):
+    mocker.patch.object(settings, "auto_trade_enabled", True)
+    mocker.patch.object(settings, "auto_trade_dry_run", False)
+
+    positions = {
+        "SOL/USDT": {
+            "entry_price": 200.0,
+            "qty": 0.125,
+            "stop_loss": 197.0,
+            "take_profit": 205.0,
+            "tp_order_id": "tp-order-456",
+            "opened_at": 1700000000.0,
+            "auto_executed": True,
+        }
+    }
+    mocker.patch("jc_trading_ai.executor.load_positions", return_value=positions)
+    mocker.patch("jc_trading_ai.executor.save_positions")
+    mocker.patch("jc_trading_ai.executor._append_closed_trade")
+
+    mock_exchange = MagicMock()
+    # Wallet holds 1.500 SOL total (1.375 pre-existing + 0.125 from bot trade)
+    mock_exchange.fetch_balance.return_value = {"SOL": {"free": 1.5}}
+    mock_exchange.amount_to_precision.side_effect = lambda sym, amt: f"{amt:.4f}"
+    mock_exchange.create_market_sell_order.return_value = {
+        "average": 196.8,
+        "filled": 0.125,
+    }
+    mocker.patch("jc_trading_ai.executor._get_coinsph_client", return_value=mock_exchange)
+
+    exit_sig = IntradaySignal(
+        asset="SOL/USDT",
+        action="SELL",
+        confidence="HIGH",
+        entry_price=196.8,
+        stop_loss=197.0,
+        take_profit=205.0,
+        reasoning="HOLDING EXIT: Stop-loss `197.0` hit (PnL: -1.60% from `200.0`).",
+    )
+
+    executor.execute_spot_exit(exit_sig)
+
+    mock_exchange.create_market_sell_order.assert_called_once_with("SOL/USDT", 0.125)

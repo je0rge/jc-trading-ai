@@ -120,10 +120,12 @@ def execute_spot_exit(signal: IntradaySignal) -> dict | None:
     base_coin = signal.asset.split("/")[0]
     balance = exchange.fetch_balance()
     free_coins = float(balance.get(base_coin, {}).get("free", 0.0))
+    tracked_qty = float(pos.get("qty") or 0.0)
+    target_sell_qty = min(free_coins, tracked_qty) if tracked_qty > 0 else free_coins
 
     exit_price = signal.entry_price
-    if free_coins > 0:
-        sell_qty = float(exchange.amount_to_precision(signal.asset, free_coins))
+    if target_sell_qty > 0:
+        sell_qty = float(exchange.amount_to_precision(signal.asset, target_sell_qty))
         if sell_qty > 0:
             sell_order = exchange.create_market_sell_order(signal.asset, sell_qty)
             exit_price = float(sell_order.get("average") or sell_order.get("price") or exit_price)
