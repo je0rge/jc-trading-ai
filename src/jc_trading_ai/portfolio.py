@@ -17,6 +17,7 @@ _REDIS_OFFSET_KEY = "jc:telegram:last_update_id"
 _in_memory_offset: int = 0
 _REDIS_HISTORY_KEY = "jc:portfolio:closed_history"
 _REDIS_HEARTBEAT_KEY = "jc:system:last_heartbeat"
+_LOCAL_OFFSET_FILE = _LOCAL_PORTFOLIO_FILE.with_name("telegram_offset.txt")
 
 def record_heartbeat() -> None:
     now_str = str(time.time())
@@ -113,6 +114,14 @@ def _get_last_offset() -> int:
             return int(raw) if raw is not None else 0
         except Exception:
             pass
+
+    offset_file = _LOCAL_PORTFOLIO_FILE.with_name("telegram_offset.txt")
+    if offset_file.exists():
+        try:
+            return int(offset_file.read_text(encoding="utf-8").strip())
+        except ValueError:
+            return _in_memory_offset
+
     return _in_memory_offset
 
 def _set_last_offset(offset: int) -> None:
@@ -123,6 +132,10 @@ def _set_last_offset(offset: int) -> None:
             _redis_set(_REDIS_OFFSET_KEY, str(offset))
         except Exception:
             pass
+    else:
+        _LOCAL_PORTFOLIO_FILE.with_name("telegram_offset.txt").write_text(
+            str(offset), encoding="utf-8"
+        )
 
 def _reply_telegram(text: str) -> None:
     url = "https://" + "api.telegram.org" + "/bot" + settings.telegram_bot_token + "/sendMessage"
