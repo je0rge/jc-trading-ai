@@ -12,6 +12,9 @@ def _get_coinsph_client() -> ccxt.Exchange:
             "apiKey": settings.coinsph_api_key,
             "secret": settings.coinsph_api_secret,
             "enableRateLimit": True,
+            "options": {
+                "fetchCurrencies": False,
+            },
         }
     )
 
