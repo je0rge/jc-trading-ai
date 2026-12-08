@@ -249,10 +249,60 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
+### Option C: 24/7 Ubuntu VPS / AWS EC2 (Static IP + Crontab)
+Recommended when enabling live Coins.ph Spot auto-execution (`AUTO_TRADE_DRY_RUN=false`), which requires whitelisting a permanent static IP (such as an AWS Elastic IP in Singapore `ap-southeast-1`).
+
+1. **Install & Configure on Ubuntu:**
+   ```bash
+   sudo apt update && sudo apt install -y python3-pip python3-venv git
+   sudo timedatectl set-timezone Asia/Manila
+
+   git clone https://github.com<YOUR_GITHUB_USERNAME>/jc-trading-ai.git
+   cd jc-trading-ai
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -e .
+
+   cp .env.example .env
+   nano .env  # Add API keys, Upstash Redis, and Coins.ph Spot settings
+   ```
+
+2. **Schedule 24/7 Crontab Jobs (`crontab -e`):**
+   ```cron
+   1,16,31,46 * * * * cd /home/ubuntu/jc-trading-ai && /home/ubuntu/jc-trading-ai/.venv/bin/jc-trading-ai >> /home/ubuntu/jc-trading-ai/scanner.log 2>&1
+   0 8 * * * cd /home/ubuntu/jc-trading-ai && /home/ubuntu/jc-trading-ai/.venv/bin/jc-trading-ai digest >> /home/ubuntu/jc-trading-ai/digest.log 2>&1
+   0 20 * * 0 cd /home/ubuntu/jc-trading-ai && /home/ubuntu/jc-trading-ai/.venv/bin/jc-trading-ai weekly-report >> /home/ubuntu/jc-trading-ai/weekly.log 2>&1
+   ```
+
+3. **One-Command Updates (`update.sh`):**
+   Pull new changes from GitHub, reinstall dependencies, and verify your Coins.ph connection in one step:
+   ```bash
+   ~/jc-trading-ai/update.sh
+   ```
+
+4. **Automatic Log Rotation (`logrotate`):**
+   Keep `scanner.log`, `digest.log`, and `weekly.log` small automatically by creating `/etc/logrotate.d/jc-trading-ai`:
+   ```bash
+   sudo tee /etc/logrotate.d/jc-trading-ai > /dev/null <<'EOF'
+   /home/ubuntu/jc-trading-ai/*.log {
+       weekly
+       rotate 4
+       maxsize 5M
+       missingok
+       notifempty
+       compress
+       delaycompress
+       copytruncate
+       su ubuntu ubuntu
+   }
+   EOF
+   ```
+   Verify anytime with `sudo logrotate -d /etc/logrotate.d/jc-trading-ai`.
+
 ### Coins.ph Spot Auto-Execution Requirements (Important)
 * **Static IP Whitelisting:** Coins.ph requires whitelisting 1–5 static IP addresses when creating a Spot Trade API key. Because GitHub Actions runners use dynamic IPs that change every run, **live auto-execution (`AUTO_TRADE_DRY_RUN=false`) must be hosted on a static-IP VPS or home machine** (using Option B: Docker) with that IP whitelisted in Coins.ph API Management.
 * **Safe Rollout:** Always test with `AUTO_TRADE_ENABLED=false` and `AUTO_TRADE_DRY_RUN=true` first to verify order sizing and logs before enabling live orders.
-* **Safe Rollout:** Run `jc-trading-ai check-coinsph` first to confirm authentication and IP whitelist access, then test with `AUTO_TRADE_ENABLED=false` and `AUTO_TRADE_DRY_RUN=true` before enabling live orders (`AUTO_TRADE_DRY_RUN=false`).
+* **Safe Rollout:** Run `jc-trading-ai check-coinsph` first to confirm authentication and IP whitelist access, test with `AUTO_TRADE_ENABLED=true` and `AUTO_TRADE_DRY_RUN=true` to verify simulated fills in `/positions`, and complete the [**Live Trading Pre-Flight Checklist**](LIVE_TRADING_CHECKLIST.md) before enabling live orders (`AUTO_TRADE_DRY_RUN=false`).
 
 ---
 
