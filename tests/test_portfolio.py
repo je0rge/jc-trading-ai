@@ -236,3 +236,42 @@ def test_status_command_reports_heartbeat_watchlist_and_autotrade_mode(mocker, t
     assert "Enabled (DRY-RUN" in reply_text
     assert "BTC/USDT, SOL/USDT, SLP/USDT" in reply_text
 
+def test_positions_summary_displays_dry_run_badge_for_paper_trades(mocker, tmp_path):
+    mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
+    mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
+    mocker.patch.object(portfolio, "_in_memory_offset", 0)
+
+    portfolio.save_positions(
+        {
+            "ETH/USDT": {
+                "entry_price": 3000.0,
+                "qty": 0.002667,
+                "stop_loss": 2950.0,
+                "take_profit": 3080.0,
+                "dry_run": True,
+            }
+        }
+    )
+
+    mocker.patch(
+        "jc_trading_ai.portfolio._fetch_ohlcv_with_fallback",
+        return_value=[[1700000000000, 3010.0, 3020.0, 3005.0, 3015.0, 500.0]],
+    )
+    mock_reply = mocker.patch("jc_trading_ai.portfolio._reply_telegram")
+    mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 601,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/positions",
+                },
+            }
+        ]
+    }
+
+    portfolio.sync_telegram_commands()
+    reply_text = mock_reply.call_args[0][0]
+
+    assert "<b>ETH/USDT</b> (<code>0.002667</code>) <code>[DRY-RUN]</code>" in reply_text

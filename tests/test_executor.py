@@ -32,7 +32,11 @@ def test_executor_dry_run_mode_simulates_without_calling_exchange(mocker):
     mocker.patch.object(settings, "auto_trade_enabled", True)
     mocker.patch.object(settings, "auto_trade_dry_run", True)
     mocker.patch.object(settings, "max_trade_usdt", 25.0)
-    mocker.patch("jc_trading_ai.executor.load_positions", return_value={})
+    mocker.patch.object(settings, "account_balance", None)
+
+    saved_positions = {}
+    mocker.patch("jc_trading_ai.executor.load_positions", return_value=saved_positions)
+    mock_save = mocker.patch("jc_trading_ai.executor.save_positions")
     mock_client = mocker.patch("jc_trading_ai.executor._get_coinsph_client")
 
     result = executor.execute_spot_signal(_sample_buy_signal(entry=200.0))
@@ -44,6 +48,8 @@ def test_executor_dry_run_mode_simulates_without_calling_exchange(mocker):
         "usdt": 25.0,
     }
     assert mock_client.call_count == 0
+    assert mock_save.call_count == 1
+    assert saved_positions["SOL/USDT"]["dry_run"] is True
 
 def test_calculate_order_usdt_respects_max_trade_and_1r_caps(mocker):
     sig = _sample_buy_signal(entry=200.0, sl=197.0)  # Stop distance = $3.00

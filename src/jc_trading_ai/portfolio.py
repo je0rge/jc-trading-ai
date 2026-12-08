@@ -164,6 +164,7 @@ def _format_positions_summary(positions: dict[str, dict]) -> str:
         entry = float(pos["entry_price"])
         qty = float(pos["qty"]) if pos.get("qty") is not None else None
         qty_label = f" (<code>{qty:g}</code>)" if qty is not None else ""
+        dry_badge = " <code>[DRY-RUN]</code>" if pos.get("dry_run") else ""
 
         try:
             ohlcv = _fetch_ohlcv_with_fallback(sym, timeframe="15m", limit=5)
@@ -182,13 +183,13 @@ def _format_positions_summary(positions: dict[str, dict]) -> str:
                 usd_str = f" / <code>{format_usd_php(pnl_usd, signed=True)}</code>"
 
             lines.append(
-                f"{icon} <b>{safe_sym}</b>{qty_label} | Entry: <code>{entry}</code> | Now: <code>{curr_price}</code> "
+                f"{icon} <b>{safe_sym}</b>{qty_label}{dry_badge} | Entry: <code>{entry}</code> | Now: <code>{curr_price}</code> "
                 f"(<code>{sign}{pnl_pct:.2f}%</code>{usd_str})\n"
                 f"   SL: <code>{pos['stop_loss']}</code> | TP: <code>{pos['take_profit']}</code>"
             )
         except Exception:
             lines.append(
-                f"⚪ <b>{safe_sym}</b>{qty_label} | Entry: <code>{entry}</code> | "
+                f"⚪ <b>{safe_sym}</b>{qty_label}{dry_badge} | Entry: <code>{entry}</code> | "
                 f"SL: <code>{pos['stop_loss']}</code> | TP: <code>{pos['take_profit']}</code>"
             )
 
