@@ -7,16 +7,15 @@ from jc_trading_ai.schemas import IntradaySignal
 def _get_coinsph_client() -> ccxt.Exchange:
     if not settings.coinsph_api_key or not settings.coinsph_api_secret:
         raise RuntimeError("COINSPH_API_KEY and COINSPH_API_SECRET must be set.")
-    return ccxt.coinsph(
+    exchange = ccxt.coinsph(
         {
             "apiKey": settings.coinsph_api_key,
             "secret": settings.coinsph_api_secret,
             "enableRateLimit": True,
-            "options": {
-                "fetchCurrencies": False,
-            },
         }
     )
+    exchange.has["fetchCurrencies"] = False
+    return exchange
 
 def calculate_order_usdt(signal: IntradaySignal, free_usdt: float) -> float:
     """Computes safe USDT order size bounded by 1R risk, MAX_TRADE_USDT, and available balance."""
