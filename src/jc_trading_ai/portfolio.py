@@ -11,7 +11,7 @@ from jc_trading_ai.indicators import compute_indicators
 from jc_trading_ai.notifier import send_telegram_alert
 from jc_trading_ai.schemas import IntradaySignal
 
-_LOCAL_PORTFOLIO_FILE = Path(".jc_portfolio.json")
+_LOCAL_PORTFOLIO_FILE = Path(__file__).resolve().parents[2] / ".jc_portfolio.json"
 _REDIS_PORTFOLIO_KEY = "jc:portfolio:positions"
 _REDIS_OFFSET_KEY = "jc:telegram:last_update_id"
 _in_memory_offset: int = 0
