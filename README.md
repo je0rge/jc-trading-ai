@@ -211,6 +211,7 @@ Configure these in `.env` (for local/Docker runs) or **GitHub Repository Secrets
 | `AUTO_TRADE_DRY_RUN` | No | `true`                       | Simulates orders in logs without spending real USDT when `true`.                                                                                                                                       |
 | `MAX_TRADE_USDT` | No | `25.0`                       | Maximum USDT order size per automated trade.                                                                                                                                     |
 | `MAX_OPEN_POSITIONS` | No | `3`                          | Maximum simultaneous open positions allowed before blocking new auto-buys.                                                                                                                                       |
+| `SPOT_FEE_PCT` | No | `0.25` | Per-side Coins.ph Spot trading fee `%` (`0.25` = `0.50%` round-trip); skips trades where net Take-Profit after fees is `< +0.30%` and deducts fees in weekly reports. |
 
 ---
 
@@ -303,6 +304,7 @@ Recommended when enabling live Coins.ph Spot auto-execution (`AUTO_TRADE_DRY_RUN
 * **Static IP Whitelisting:** Coins.ph requires whitelisting 1–5 static IP addresses when creating a Spot Trade API key. Because GitHub Actions runners use dynamic IPs that change every run, **live auto-execution (`AUTO_TRADE_DRY_RUN=false`) must be hosted on a static-IP VPS or home machine** (using Option B: Docker) with that IP whitelisted in Coins.ph API Management.
 * **Safe Rollout:** Always test with `AUTO_TRADE_ENABLED=false` and `AUTO_TRADE_DRY_RUN=true` first to verify order sizing and logs before enabling live orders.
 * **Safe Rollout:** Run `jc-trading-ai check-coinsph` first to confirm authentication and IP whitelist access, test with `AUTO_TRADE_ENABLED=true` and `AUTO_TRADE_DRY_RUN=true` to verify simulated fills in `/positions`, and complete the [**Live Trading Pre-Flight Checklist**](LIVE_TRADING_CHECKLIST.md) before enabling live orders (`AUTO_TRADE_DRY_RUN=false`).
+* **`SPOT_FEE_PCT`:** Per-side Spot trading fee percentage (default: `0.25`, meaning `0.50%` round-trip). Used by the auto-executor to skip setups whose `2.5x ATR` Take-Profit leaves less than `+0.30%` net gain after round-trip fees, and deducted from weekly closed-trade PnL reports.
 
 ---
 

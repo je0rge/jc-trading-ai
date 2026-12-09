@@ -40,14 +40,14 @@ def test_send_weekly_report_summarizes_closed_trades_and_health(mocker):
     assert "<code>2</code> (<code>1W</code> / <code>1L</code>)" in msg
     assert "Win Rate:</b> <code>50.0%</code>" in msg
     assert "Net Realized PnL (2 sized):</b> <code>+$27.50 / +₱1,595.00</code>" in msg
-    assert "SOL/USDT</code> (<code>+4.0%</code> / <code>+$40.00 / +₱2,320.00</code>)" in msg
+    assert "SOL/USDT</code> (<code>+3.5%</code> / <code>+$40.00 / +₱2,320.00</code>)" in msg
     assert mock_post.call_count == 1
 
 def test_weekly_report_deducts_round_trip_spot_fees(mocker):
     now = time.time()
     mocker.patch.object(settings, "spot_fee_pct", 0.25)  # 0.50% round-trip
     mocker.patch("jc_trading_ai.weekly.get_last_heartbeat", return_value=now - 60)
-    mocker.patch("jc_trading_ai.weekly._check_market_feed_health", return_value=True)
+    mocker.patch("jc_trading_ai.weekly._fetch_ohlcv_with_fallback", return_value=[[0, 1, 1, 1, 1, 1]])
     mocker.patch("jc_trading_ai.weekly.load_positions", return_value={})
     mocker.patch(
         "jc_trading_ai.weekly.load_closed_trades",
@@ -66,5 +66,6 @@ def test_weekly_report_deducts_round_trip_spot_fees(mocker):
 
     msg = weekly.generate_weekly_report(days=7)
 
-    # +2.00% gross - 0.50% round-trip fee = +1.50% net
-    assert "+1.50%" in msg
+    # +2.0% gross - 0.50% round-trip fee = +1.5% net; $2.00 gross - $0.505 fee = +$1.50
+    assert "+1.5%" in msg
+    assert "+$1.50 / +₱87.00" in msg
