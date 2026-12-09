@@ -4,6 +4,7 @@ from jc_trading_ai import portfolio
 from jc_trading_ai.config import settings
 
 def test_sync_telegram_commands_tracks_buy_and_sell(mocker, tmp_path):
+    mocker.patch.object(settings, "spot_fee_pct", 0.0)
     mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
     mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
     mocker.patch.object(portfolio, "_in_memory_offset", 0)
@@ -77,6 +78,7 @@ def test_evaluate_open_positions_triggers_take_profit_sell_signal(mocker):
     assert "Take-profit" in signals[0].reasoning
 
 def test_buy_with_quantity_and_partial_sell(mocker, tmp_path):
+    mocker.patch.object(settings, "spot_fee_pct", 0.0)
     mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
     mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
     mocker.patch.object(portfolio, "_in_memory_offset", 0)
@@ -138,6 +140,7 @@ def test_buy_with_quantity_and_partial_sell(mocker, tmp_path):
     assert mock_history.call_args[0][0]["pnl_usd"] == 120.0
 
 def test_positions_summary_shows_total_portfolio_value_and_pnl_in_usd_and_php(mocker, tmp_path):
+    mocker.patch.object(settings, "spot_fee_pct", 0.0)
     mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
     mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
     mocker.patch.object(portfolio, "_in_memory_offset", 0)
@@ -305,3 +308,84 @@ def test_sync_telegram_commands_notifies_on_filled_coinsph_tp_order(mocker, tmp_
     assert "Coins.ph Take-Profit Filled: SOL/USDT" in reply_text
     assert "+2.5%" in reply_text
     assert "+$0.62 / +₱35.96" in reply_text
+
+def test_positions_summary_deducts_round_trip_spot_fees(mocker, tmp_path):
+    mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
+    mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
+    mocker.patch.object(portfolio, "_in_memory_offset", 0)
+    mocker.patch.object(settings, "spot_fee_pct", 0.25)  # 0.50% round-trip
+
+    portfolio.save_positions(
+        {
+            "SOL/USDT": {
+                "entry_price": 100.0,
+                "qty": 1.0,
+                "stop_loss": 97.0,
+                "take_profit": 105.0,
+            }
+        }
+    )
+
+    mocker.patch(
+        "jc_trading_ai.portfolio._fetch_ohlcv_with_fallback",
+        return_value=[[1700000000000, 101.0, 102.5, 100.5, 102.0, 500.0]],
+    )
+    mock_reply = mocker.patch("jc_trading_ai.portfolio._reply_telegram")
+    mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 701,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/positions",
+                },
+            }
+        ]
+    }
+
+    portfolio.sync_telegram_commands()
+    reply_text = mock_reply.call_args[0][0]
+
+    # +2.00% gross - 0.50% round-trip fee = +1.50%; $2.00 gross - $0.505 fee = +$1.50
+    assert "+1.50%" in reply_text
+    assert "+$1.50 / +₱87.00" in reply_text
+    assert "Gross: <code>+2.00%</code>" in reply_text
+
+def test_sell_command_deducts_round_trip_spot_fees_from_reply(mocker, tmp_path):
+    mocker.patch.object(portfolio, "_LOCAL_PORTFOLIO_FILE", tmp_path / "portfolio.json")
+    mocker.patch.object(portfolio, "_upstash_enabled", return_value=False)
+    mocker.patch.object(portfolio, "_in_memory_offset", 0)
+    mocker.patch.object(settings, "spot_fee_pct", 0.25)  # 0.50% round-trip
+
+    portfolio.save_positions(
+        {
+            "SOL/USDT": {
+                "entry_price": 100.0,
+                "qty": 1.0,
+                "stop_loss": 97.0,
+                "take_profit": 105.0,
+            }
+        }
+    )
+
+    mock_reply = mocker.patch("jc_trading_ai.portfolio._reply_telegram")
+    mock_get = mocker.patch("jc_trading_ai.portfolio.requests.get")
+    mock_get.return_value.json.return_value = {
+        "result": [
+            {
+                "update_id": 801,
+                "message": {
+                    "chat": {"id": settings.telegram_chat_id},
+                    "text": "/sell SOL/USDT 102.0",
+                },
+            }
+        ]
+    }
+
+    portfolio.sync_telegram_commands()
+    reply_text = mock_reply.call_args[0][0]
+
+    # +2.00% gross - 0.50% round-trip fee = +1.50%; $2.00 gross - $0.505 fee = +$1.50
+    assert "+1.50%" in reply_text
+    assert "+$1.50 / +₱87.00" in reply_text

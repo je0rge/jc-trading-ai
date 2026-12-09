@@ -196,22 +196,27 @@ def _format_positions_summary(positions: dict[str, dict]) -> str:
         try:
             ohlcv = _fetch_ohlcv_with_fallback(sym, timeframe="15m", limit=5)
             curr_price = float(ohlcv[-1][4])
-            pnl_pct = ((curr_price - entry) / entry) * 100.0
+            round_trip_fee_pct = settings.spot_fee_pct * 2.0
+            gross_pnl_pct = ((curr_price - entry) / entry) * 100.0 if entry > 0 else 0.0
+            pnl_pct = round(gross_pnl_pct - round_trip_fee_pct, 2)
             sign = "+" if pnl_pct >= 0 else ""
             icon = "🟢" if pnl_pct >= 0 else "🔴"
 
             usd_str = ""
-            if qty is not None:
-                position_value_usd = curr_price * qty
-                pnl_usd = (curr_price - entry) * qty
-                total_portfolio_usd += position_value_usd
+            if qty is not None and qty > 0:
+                curr_val = curr_price * qty
+                fee_usd = (entry + curr_price) * qty * (settings.spot_fee_pct / 100.0)
+                pnl_usd = round(((curr_price - entry) * qty) - fee_usd, 2)
+
+                total_portfolio_usd += curr_val
                 total_unrealized_usd += pnl_usd
                 has_any_qty = True
                 usd_str = f" / <code>{format_usd_php(pnl_usd, signed=True)}</code>"
 
+            gross_sign = "+" if gross_pnl_pct >= 0 else ""
             lines.append(
-                f"{icon} <b>{safe_sym}</b>{qty_label}{dry_badge} | Entry: <code>{entry}</code> | Now: <code>{curr_price}</code> "
-                f"(<code>{sign}{pnl_pct:.2f}%</code>{usd_str})\n"
+                f"{icon} <b>{safe_sym}</b>{qty_label}{dry_badge} | Entry: <code>{entry}</code> | Now: <code>{curr_price}</code>\n"
+                f"   Net: <code>{sign}{pnl_pct:.2f}%</code>{usd_str} (Gross: <code>{gross_sign}{gross_pnl_pct:.2f}%</code>)\n"
                 f"   SL: <code>{pos['stop_loss']}</code> | TP: <code>{pos['take_profit']}</code>"
             )
         except Exception:
@@ -387,9 +392,6 @@ def sync_telegram_commands() -> dict[str, dict]:
                     except Exception:
                         exit_price = entry
 
-                pnl_pct = round(((exit_price - entry) / entry) * 100.0, 2)
-                sign = "+" if pnl_pct >= 0 else ""
-
                 # Determine full vs. partial sell
                 is_partial = (
                         held_qty is not None
@@ -398,7 +400,20 @@ def sync_telegram_commands() -> dict[str, dict]:
                 )
 
                 closed_qty = sell_qty if is_partial else held_qty
-                pnl_usd = round((exit_price - entry) * closed_qty, 2) if closed_qty is not None else None
+
+                gross_pnl_pct = round(((exit_price - entry) / entry) * 100.0, 2) if entry > 0 else 0.0
+                gross_pnl_usd = round((exit_price - entry) * closed_qty, 2) if (
+                        closed_qty is not None and closed_qty > 0
+                ) else None
+
+                round_trip_fee_pct = settings.spot_fee_pct * 2.0
+                pnl_pct = round(gross_pnl_pct - round_trip_fee_pct, 2)
+                sign = "+" if pnl_pct >= 0 else ""
+
+                pnl_usd = None
+                if closed_qty is not None and closed_qty > 0:
+                    fee_usd = (entry + exit_price) * closed_qty * (settings.spot_fee_pct / 100.0)
+                    pnl_usd = round(((exit_price - entry) * closed_qty) - fee_usd, 2)
 
                 if is_partial:
                     remaining = round(held_qty - sell_qty, 8)
@@ -416,8 +431,8 @@ def sync_telegram_commands() -> dict[str, dict]:
                         "entry_price": entry,
                         "exit_price": exit_price,
                         "qty": closed_qty,
-                        "pnl_pct": pnl_pct,
-                        "pnl_usd": pnl_usd,
+                        "pnl_pct": gross_pnl_pct,
+                        "pnl_usd": gross_pnl_usd,
                         "closed_at": time.time(),
                     }
                 )
