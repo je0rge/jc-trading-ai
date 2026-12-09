@@ -1,5 +1,6 @@
 import time
 from jc_trading_ai import weekly
+from jc_trading_ai.config import settings
 
 def test_send_weekly_report_summarizes_closed_trades_and_health(mocker):
     now = time.time()
@@ -41,3 +42,29 @@ def test_send_weekly_report_summarizes_closed_trades_and_health(mocker):
     assert "Net Realized PnL (2 sized):</b> <code>+$27.50 / +₱1,595.00</code>" in msg
     assert "SOL/USDT</code> (<code>+4.0%</code> / <code>+$40.00 / +₱2,320.00</code>)" in msg
     assert mock_post.call_count == 1
+
+def test_weekly_report_deducts_round_trip_spot_fees(mocker):
+    now = time.time()
+    mocker.patch.object(settings, "spot_fee_pct", 0.25)  # 0.50% round-trip
+    mocker.patch("jc_trading_ai.weekly.get_last_heartbeat", return_value=now - 60)
+    mocker.patch("jc_trading_ai.weekly._check_market_feed_health", return_value=True)
+    mocker.patch("jc_trading_ai.weekly.load_positions", return_value={})
+    mocker.patch(
+        "jc_trading_ai.weekly.load_closed_trades",
+        return_value=[
+            {
+                "asset": "SOL/USDT",
+                "entry_price": 100.0,
+                "exit_price": 102.0,
+                "qty": 1.0,
+                "pnl_pct": 2.0,
+                "pnl_usd": 2.0,
+                "closed_at": now - 3600,
+            }
+        ],
+    )
+
+    msg = weekly.generate_weekly_report(days=7)
+
+    # +2.00% gross - 0.50% round-trip fee = +1.50% net
+    assert "+1.50%" in msg

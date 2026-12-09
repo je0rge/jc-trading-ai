@@ -155,6 +155,16 @@ def execute_spot_signal(signal: IntradaySignal) -> dict | None:
     if signal.reasoning.startswith("HOLDING "):
         return None
 
+    gross_tp_pct = ((signal.take_profit - signal.entry_price) / signal.entry_price) * 100.0
+    round_trip_fee_pct = settings.spot_fee_pct * 2.0
+    net_tp_pct = gross_tp_pct - round_trip_fee_pct
+    if net_tp_pct < 0.30:
+        print(
+            f"[Executor] Skipping {signal.asset}: expected TP +{gross_tp_pct:.2f}% "
+            f"leaves only +{net_tp_pct:.2f}% after {round_trip_fee_pct:.2f}% round-trip fees."
+        )
+        return None
+
     positions = load_positions()
     if signal.asset in positions:
         print(f"[Executor] Skipping {signal.asset}: already in open positions.")

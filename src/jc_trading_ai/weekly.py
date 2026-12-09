@@ -52,12 +52,29 @@ def generate_weekly_report(days: int = 7) -> str:
         lines.append("• No trades closed in the last 7 days.")
         lines.append("• <i>Tip: Log exits via <code>/sell PAIR EXIT_PRICE</code> in Telegram to track weekly PnL.</i>")
     else:
-        total = len(recent)
-        wins = [t for t in recent if float(t["pnl_pct"]) > 0]
+        round_trip_fee_pct = settings.spot_fee_pct * 2.0
+        net_trades = []
+        for t in recent:
+            gross_pct = float(t["pnl_pct"])
+            net_pct = round(gross_pct - round_trip_fee_pct, 2)
+            net_usd = None
+            if t.get("pnl_usd") is not None:
+                entry = float(t.get("entry_price") or 0.0)
+                exit_px = float(t.get("exit_price") or 0.0)
+                qty = float(t.get("qty") or 0.0)
+                if qty > 0 and entry > 0:
+                    fee_usd = (entry + exit_px) * qty * (settings.spot_fee_pct / 100.0)
+                    net_usd = round(float(t["pnl_usd"]) - fee_usd, 2)
+                else:
+                    net_usd = round(float(t["pnl_usd"]), 2)
+            net_trades.append({**t, "pnl_pct": net_pct, "pnl_usd": net_usd})
+
+        total = len(net_trades)
+        wins = [t for t in net_trades if float(t["pnl_pct"]) > 0]
         win_rate = (len(wins) / total) * 100.0
-        avg_pnl = sum(float(t["pnl_pct"]) for t in recent) / total
-        best = max(recent, key=lambda x: float(x["pnl_pct"]))
-        worst = min(recent, key=lambda x: float(x["pnl_pct"]))
+        avg_pnl = sum(float(t["pnl_pct"]) for t in net_trades) / total
+        best = max(net_trades, key=lambda x: float(x["pnl_pct"]))
+        worst = min(net_trades, key=lambda x: float(x["pnl_pct"]))
 
         avg_sign = "+" if avg_pnl >= 0 else ""
         best_sign = "+" if float(best["pnl_pct"]) >= 0 else ""
@@ -78,7 +95,7 @@ def generate_weekly_report(days: int = 7) -> str:
             f"• <b>Avg Return / Trade:</b> <code>{avg_sign}{avg_pnl:.2f}%</code>",
         ]
 
-        usd_trades = [float(t["pnl_usd"]) for t in recent if t.get("pnl_usd") is not None]
+        usd_trades = [float(t["pnl_usd"]) for t in net_trades if t.get("pnl_usd") is not None]
         if usd_trades:
             net_usd = sum(usd_trades)
             summary_lines.append(

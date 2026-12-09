@@ -284,3 +284,13 @@ def test_executor_live_stop_loss_exit_caps_sell_at_tracked_qty(mocker):
     executor.execute_spot_exit(exit_sig)
 
     mock_exchange.create_market_sell_order.assert_called_once_with("SOL/USDT", 0.125)
+
+def test_executor_skips_trade_when_tp_too_small_after_fees(mocker):
+    mocker.patch.object(settings, "auto_trade_enabled", True)
+    mocker.patch.object(settings, "auto_trade_dry_run", True)
+    mocker.patch.object(settings, "spot_fee_pct", 0.25)
+    mocker.patch("jc_trading_ai.executor.load_positions", return_value={})
+
+    # Entry 100.0 -> TP 100.50 (+0.50% gross - 0.50% fees = 0.00% net < 0.30% min)
+    result = executor.execute_spot_signal(_sample_buy_signal(entry=100.0, sl=99.5, tp=100.5))
+    assert result is None
