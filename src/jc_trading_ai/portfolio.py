@@ -18,6 +18,7 @@ _in_memory_offset: int = 0
 _REDIS_HISTORY_KEY = "jc:portfolio:closed_history"
 _REDIS_HEARTBEAT_KEY = "jc:system:last_heartbeat"
 _LOCAL_OFFSET_FILE = _LOCAL_PORTFOLIO_FILE.with_name("telegram_offset.txt")
+_TELEGRAM_OFFSET_KEY = "jc_trading_ai:telegram_offset"
 
 def record_heartbeat() -> None:
     now_str = str(time.time())
@@ -107,11 +108,16 @@ def save_positions(positions: dict[str, dict]) -> None:
     _LOCAL_PORTFOLIO_FILE.write_text(serialized, encoding="utf-8")
 
 def _get_last_offset() -> int:
-    global _in_memory_offset
     if _upstash_enabled():
         try:
-            raw = _redis_get(_REDIS_OFFSET_KEY)
-            return int(raw) if raw is not None else 0
+            resp = requests.get(
+                f"{settings.upstash_redis_rest_url}/get/{_TELEGRAM_OFFSET_KEY}",
+                headers={"Authorization": f"Bearer {settings.upstash_redis_rest_token}"},
+                timeout=8,
+            )
+            data = resp.json()
+            if data.get("result") is not None:
+                return int(data["result"])
         except Exception:
             pass
 
@@ -121,21 +127,29 @@ def _get_last_offset() -> int:
             return int(offset_file.read_text(encoding="utf-8").strip())
         except ValueError:
             return _in_memory_offset
-
     return _in_memory_offset
 
 def _set_last_offset(offset: int) -> None:
     global _in_memory_offset
     _in_memory_offset = offset
-    if _upstash_enabled():
-        try:
-            _redis_set(_REDIS_OFFSET_KEY, str(offset))
-        except Exception:
-            pass
-    else:
+
+    # Always write to local disk as a reliable backup on VPS/EC2
+    try:
         _LOCAL_PORTFOLIO_FILE.with_name("telegram_offset.txt").write_text(
             str(offset), encoding="utf-8"
         )
+    except Exception:
+        pass
+
+    if _upstash_enabled():
+        try:
+            requests.get(
+                f"{settings.upstash_redis_rest_url}/set/{_TELEGRAM_OFFSET_KEY}/{offset}",
+                headers={"Authorization": f"Bearer {settings.upstash_redis_rest_token}"},
+                timeout=8,
+            )
+        except Exception:
+            pass
 
 def _reply_telegram(text: str) -> None:
     url = "https://" + "api.telegram.org" + "/bot" + settings.telegram_bot_token + "/sendMessage"
