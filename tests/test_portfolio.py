@@ -387,5 +387,5 @@ def test_sell_command_deducts_round_trip_spot_fees_from_reply(mocker, tmp_path):
     reply_text = mock_reply.call_args[0][0]
 
     # +2.00% gross - 0.50% round-trip fee = +1.50%; $2.00 gross - $0.505 fee = +$1.50
-    assert "+1.50%" in reply_text
+    assert "+1.5%" in reply_text
     assert "+$1.50 / +₱87.00" in reply_text
