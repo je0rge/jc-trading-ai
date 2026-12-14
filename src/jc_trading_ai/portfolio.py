@@ -172,7 +172,7 @@ def _compute_default_levels(symbol: str, entry: float) -> tuple[float, float]:
         ind = compute_indicators(df, min_volume_ratio=0.0)
         atr = float(ind["atr_14"])
         if atr > 0:
-            return round(entry - 1.5 * atr, 4), round(entry + 2.5 * atr, 4)
+            return round(entry - 1.5 * atr, 4), round(entry + 3.5 * atr, 4)
     except Exception:
         pass
     return round(entry * 0.97, 4), round(entry * 1.05, 4)
@@ -480,7 +480,12 @@ def sync_telegram_commands() -> dict[str, dict]:
 
 def evaluate_open_positions(positions: dict[str, dict]) -> list[IntradaySignal]:
     """Checks open holdings for Stop-Loss, Take-Profit, or 1h bearish trend breakdown."""
+    positions = load_positions()
+    if not positions:
+        return []
+
     exit_signals: list[IntradaySignal] = []
+    positions_modified = False
 
     for sym, pos in positions.items():
         try:
@@ -498,6 +503,28 @@ def evaluate_open_positions(positions: dict[str, dict]) -> list[IntradaySignal]:
             entry = float(pos["entry_price"])
             sl = float(pos["stop_loss"])
             tp = float(pos["take_profit"])
+            risk_distance = abs(entry - sl)
+            round_trip_fee_pct = settings.spot_fee_pct * 2.0
+            breakeven_sl = round(entry * (1.0 + (round_trip_fee_pct / 100.0)), 6)
+
+            if (
+                    not pos.get("breakeven_locked")
+                    and risk_distance > 0
+                    and price >= (entry + risk_distance)
+                    and sl < breakeven_sl
+            ):
+                pos["stop_loss"] = breakeven_sl
+                pos["breakeven_locked"] = True
+                positions[sym] = pos
+                sl = breakeven_sl
+                positions_modified = True
+                _reply_telegram(
+                    f"🔒 <b>Breakeven Lock Triggered: {html.escape(sym)}</b>\n"
+                    f"• Price reached <code>{price}</code> (+1R milestone)\n"
+                    f"• Stop-Loss moved up to <code>{breakeven_sl}</code> (covers {round_trip_fee_pct:.2f}% Spot fees)\n"
+                    f"• Running risk-free toward TP: <code>{tp}</code>"
+                )
+
             pnl_pct = ((price - entry) / entry) * 100.0
             sign = "+" if pnl_pct >= 0 else ""
 
@@ -529,5 +556,8 @@ def evaluate_open_positions(positions: dict[str, dict]) -> list[IntradaySignal]:
                 )
         except Exception as exc:
             print(f"[Portfolio Check Error] {sym}: {exc}")
+
+    if positions_modified:
+        save_positions(positions)
 
     return exit_signals

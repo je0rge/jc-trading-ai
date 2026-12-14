@@ -36,7 +36,7 @@ def _run_backtest(
 ) -> None:
     print(
         f"\nRunning {days}-day 15m backtest "
-        f"(Risk: {risk}% | Min Vol: {min_vol}x | Fee/side: {fee}% | Slippage/side: {slippage}% | SL: 1.5x ATR | TP: 2.5x ATR)\n"
+        f"(Risk: {risk}% | Min Vol: {min_vol}x | Fee/side: {fee}% | Slippage/side: {slippage}% | SL: 1.5x ATR | TP: 3.5x ATR)\n"
     )
     header = (
         f"{'ASSET':<12} {'TRADES':>7} {'WIN %':>8} {'PF':>7} "
@@ -115,7 +115,7 @@ def _run_test_alert(asset: str, action: str) -> None:
     sample_price = 65000.0
     atr = sample_price * 0.005
     stop_loss = round(sample_price - 1.5 * atr, 4) if action == "BUY" else round(sample_price + 1.5 * atr, 4)
-    take_profit = round(sample_price + 2.5 * atr, 4) if action == "BUY" else round(sample_price - 2.5 * atr, 4)
+    take_profit = round(sample_price + 3.5 * atr, 4) if action == "BUY" else round(sample_price - 3.5 * atr, 4)
 
     sample = IntradaySignal(
         asset=asset,

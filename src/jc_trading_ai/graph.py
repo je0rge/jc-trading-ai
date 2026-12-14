@@ -28,7 +28,7 @@ def _deterministic_fallback_signal(item: dict) -> IntradaySignal:
             confidence="MEDIUM",
             entry_price=round(close, 4),
             stop_loss=round(close - 1.5 * atr, 4),
-            take_profit=round(close + 2.5 * atr, 4),
+            take_profit=round(close + 3.5 * atr, 4),
             reasoning=f"[Fallback Mode] {reason_tag} ({m15['volume_ratio']}x vol) aligned above 1h EMA 21.",
         )
 
@@ -39,7 +39,7 @@ def _deterministic_fallback_signal(item: dict) -> IntradaySignal:
             confidence="MEDIUM",
             entry_price=round(close, 4),
             stop_loss=round(close + 1.5 * atr, 4),
-            take_profit=round(close - 2.5 * atr, 4),
+            take_profit=round(close - 3.5 * atr, 4),
             reasoning=f"[Fallback Mode] {reason_tag} ({m15['volume_ratio']}x vol) aligned below 1h EMA 21.",
         )
 
@@ -95,7 +95,7 @@ def evaluate_setups_node(state: AgentState) -> AgentState:
         Rules:
         - Only issue BUY if 15m momentum is bullish AND 1h price > 1h EMA_21 (or RSI < 30 bounce at support).
         - Only issue SELL if 15m momentum is bearish AND 1h price < 1h EMA_21 (or RSI > 70 rejection).
-        - Set stop_loss ~1.5x 15m ATR away from close, and take_profit ~2.5x 15m ATR away.
+        - Set stop_loss ~1.5x 15m ATR away from close, and take_profit ~3.5x 15m ATR away.
         - If 15m and 1h conflict, return action='SKIP'.
         """
         try:

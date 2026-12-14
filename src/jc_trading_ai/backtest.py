@@ -37,7 +37,7 @@ def run_backtest(
     days: int = 30,
     risk_per_trade_pct: float = 1.0,
     sl_atr_mult: float = 1.5,
-    tp_atr_mult: float = 2.5,
+    tp_atr_mult: float = 3.5,
     fee_pct_per_side: float = 0.10,
     slippage_pct_per_side: float = 0.02,
     min_volume_ratio: float | None = None,
