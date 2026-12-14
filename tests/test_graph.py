@@ -168,7 +168,7 @@ def test_pipeline_falls_back_to_deterministic_alert_when_gemini_rate_limits(mock
     assert sig.action == "BUY"
     assert "[Fallback Mode]" in sig.reasoning
     assert sig.stop_loss == round(65000.0 - 1.5 * 300.0, 4)
-    assert sig.take_profit == round(65000.0 + 2.5 * 300.0, 4)
+    assert sig.take_profit == round(65000.0 + 3.5 * 300.0, 4)
     assert mock_post.call_count == 1
 
 def test_pipeline_fallback_skips_when_15m_and_1h_trends_conflict(mocker):

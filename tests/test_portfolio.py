@@ -65,6 +65,7 @@ def test_evaluate_open_positions_triggers_take_profit_sell_signal(mocker):
             "opened_at": 1700000000.0,
         }
     }
+    mocker.patch("jc_trading_ai.portfolio._reply_telegram")
 
     # Simulate current price rallying to 166.5 (above 165.0 take-profit)
     candles = [[1700000000000 + i * 900_000, 165.0, 167.0, 164.5, 166.5, 1500.0] for i in range(30)]

@@ -480,7 +480,6 @@ def sync_telegram_commands() -> dict[str, dict]:
 
 def evaluate_open_positions(positions: dict[str, dict]) -> list[IntradaySignal]:
     """Checks open holdings for Stop-Loss, Take-Profit, or 1h bearish trend breakdown."""
-    positions = load_positions()
     if not positions:
         return []
 
