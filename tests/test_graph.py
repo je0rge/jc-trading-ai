@@ -125,12 +125,12 @@ def test_pipeline_resilience_when_single_fetcher_raises_error(mocker):
 
     eth_signal = IntradaySignal(
         asset="ETH/USDT",
-        action="SELL",
+        action="BUY",
         confidence="MEDIUM",
         entry_price=3400.0,
-        stop_loss=3445.0,
-        take_profit=3325.0,
-        reasoning="15m bearish crossover confirmed below 1h EMA 21.",
+        stop_loss=3355.0,
+        take_profit=3505.0,
+        reasoning="15m bullish crossover confirmed above 1h EMA 21.",
     )
     _mock_llm_chain(mocker, eth_signal)
     mock_post = mocker.patch("jc_trading_ai.notifier.requests.post")
