@@ -115,6 +115,10 @@ def notify_node(state: AgentState) -> AgentState:
         return state
 
     for sig in state["signals"]:
+        if sig.action == "HOLD":
+            continue
+        if sig.action == "SELL" and not sig.reasoning.startswith("HOLDING "):
+            continue
         try:
             if is_on_cooldown(sig.asset):
                 print(f"Skipping {sig.asset} (cooldown active).")

@@ -195,3 +195,30 @@ def test_pipeline_fallback_skips_when_15m_and_1h_trends_conflict(mocker):
 
     assert final_state["signals"] == []
     assert mock_post.call_count == 0
+
+def test_pipeline_skips_fresh_non_holding_sell_alerts_for_spot_only(mocker):
+    candidate = _mock_candidate("LINK/USDT", "CRYPTO")
+    mocker.patch(
+        "jc_trading_ai.graph.fetch_crypto_setup",
+        side_effect=lambda sym: candidate if sym == "LINK/USDT" else None,
+    )
+
+    mock_structured_llm = MagicMock()
+    mock_structured_llm.invoke.return_value = IntradaySignal(
+        asset="LINK/USDT",
+        action="SELL",
+        confidence="HIGH",
+        entry_price=6.75,
+        stop_loss=6.79,
+        take_profit=6.66,
+        reasoning="Bearish 15m momentum below 1h EMA 21.",
+    )
+    mock_chat_cls = mocker.patch("jc_trading_ai.graph.ChatGoogleGenerativeAI")
+    mock_chat_cls.return_value.with_structured_output.return_value = mock_structured_llm
+
+    mock_post = mocker.patch("jc_trading_ai.notifier.requests.post")
+
+    app = build_graph()
+    app.invoke({"candidates": [], "signals": []})
+
+    assert mock_post.call_count == 0

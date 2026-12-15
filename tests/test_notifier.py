@@ -199,3 +199,26 @@ def test_format_alert_message_includes_coinsph_execution_status():
         execution_result={"mode": "LIVE", "asset": "SOL/USDT", "qty": 0.125, "entry_price": 200.2},
     )
     assert "<b>Coins.ph Auto-Trade (LIVE):</b> Filled BUY <code>0.125</code> @ <code>200.2</code>" in live_msg
+
+def test_telegram_alert_caps_displayed_size_at_max_trade_usdt(mocker):
+    mocker.patch.object(settings, "account_balance", 25.0)
+    mocker.patch.object(settings, "risk_per_trade_pct", 1.5)
+    mocker.patch.object(settings, "auto_trade_enabled", True)
+    mocker.patch.object(settings, "max_trade_usdt", 8.0)
+
+    mock_post = mocker.patch("jc_trading_ai.notifier.requests.post")
+    sig = IntradaySignal(
+        asset="SOL/USDT",
+        action="BUY",
+        confidence="HIGH",
+        entry_price=200.0,
+        stop_loss=197.0,
+        take_profit=207.0,
+        reasoning="Bullish EMA 9/21 cross with 1.8x volume surge.",
+    )
+
+    notifier.send_telegram_alert(sig)
+    payload_text = mock_post.call_args[1]["json"]["text"]
+
+    assert "Size (1.5% max, capped):" in payload_text
+    assert "$8.00" in payload_text

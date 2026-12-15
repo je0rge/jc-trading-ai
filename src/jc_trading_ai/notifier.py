@@ -64,8 +64,12 @@ def _calculate_position_size_line(signal: IntradaySignal) -> str:
     notional_usdt = coin_qty * signal.entry_price
     base_coin = html.escape(signal.asset.split("/")[0])
 
-    if notional_usdt > settings.account_balance:
-        notional_usdt = settings.account_balance
+    max_notional = settings.account_balance
+    if settings.auto_trade_enabled and settings.max_trade_usdt > 0:
+        max_notional = min(max_notional, settings.max_trade_usdt)
+
+    if notional_usdt > max_notional:
+        notional_usdt = max_notional
         coin_qty = notional_usdt / signal.entry_price
         actual_risk = coin_qty * stop_distance
         return (
